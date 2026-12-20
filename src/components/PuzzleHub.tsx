@@ -41,7 +41,7 @@ export default function PuzzleHub() {
   const targets = useMemo(() => selected ? new Set(game.moves({square:selected,verbose:true}).map(m=>m.to)) : new Set<string>(),[game,selected]);
 
   useEffect(() => {
-    const w = new Worker(new URL('../engine/stockfish-19-lite-single.js', import.meta.url));
+    const w = new Worker(new URL('./engine/stockfish-19-lite-single.js', document.baseURI));
     worker.current=w;
     w.onmessage=(event) => {
       const line=String(event.data ?? '').trim();
