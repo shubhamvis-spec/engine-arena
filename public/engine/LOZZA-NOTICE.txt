@@ -1,0 +1,5 @@
+Lozza NNUE
+Copyright Colin Jenkins and contributors.
+Source: https://github.com/op12no2/lozza
+License: MIT. See the upstream repository LICENSE file.
+The engine is loaded at runtime from jsDelivr: https://cdn.jsdelivr.net/gh/op12no2/lozza@main/lozzaNNUE.js
