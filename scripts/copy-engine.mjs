@@ -37,11 +37,3 @@ if (!copiedLicense) {
   );
 }
 
-const ortDist = resolve('node_modules/onnxruntime-web/dist');
-const ortPublic = resolve('public/engine/ort');
-await mkdir(ortPublic, { recursive: true });
-for (const file of await readdir(ortDist)) {
-  if (file.endsWith('.wasm') || file.endsWith('.mjs')) {
-    await copyFile(resolve(ortDist, file), resolve(ortPublic, file));
-  }
-}
