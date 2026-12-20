@@ -124,9 +124,9 @@ function App() {
             const insight = describePlayMove(new Chess(pending.fen), next, played, 'Black');
             addPlayComment('Black', played.san, insight);
             const history = next.history();
-            const played = history[history.length - 1];
-            if (played) {
-              const updatedMoves = [...movesRef.current, played];
+            const lastMoveSan = history[history.length - 1];
+            if (lastMoveSan) {
+              const updatedMoves = [...movesRef.current, lastMoveSan];
               movesRef.current = updatedMoves;
               setMoves(updatedMoves);
               setPgnCopied(false);
