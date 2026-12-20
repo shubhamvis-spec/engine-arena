@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, BookOpen, Cpu, Download, Play, Search, Swords, Trophy } from 'lucide-react';
+import { Activity, BookOpen, Cpu, Download, GraduationCap, Lightbulb, Play, Search, Swords, Trophy, Volume2, VolumeX } from 'lucide-react';
 import { Chess, type Square } from 'chess.js';
 import EngineArena from './components/EngineArena';
 import { explainPosition, type DeepEngineRead } from './engine/position-commentary';
 
-type Tab = 'Library' | 'Play' | 'Analysis' | 'Engine Arena';
+type Tab = 'Library' | 'Play' | 'Coach' | 'Analysis' | 'Engine Arena';
 type EngineStatus = 'loading' | 'ready' | 'error';
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const engineNames = [
@@ -53,6 +53,11 @@ function App() {
   const [analysisFen, setAnalysisFen] = useState(START_FEN);
   const [analysisResult, setAnalysisResult] = useState('No analysis yet.');
   const [analysisBusy, setAnalysisBusy] = useState(false);
+  const [coachQuestion, setCoachQuestion] = useState('');
+  const [coachMessages, setCoachMessages] = useState<Array<{ role: 'you' | 'coach'; text: string }>>([{ role: 'coach', text: 'I’m Stockfish Coach. I can calculate a strong move, explain recent moves, and assess the position using the local engine.' }]);
+  const [coachHint, setCoachHint] = useState<{ move: string; message: string } | null>(null);
+  const [coachBusy, setCoachBusy] = useState(false);
+  const [coachVoice, setCoachVoice] = useState(true);
   const [notice, setNotice] = useState('Stockfish runs on this device. The first load downloads its small WASM engine.');
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [installed, setInstalled] = useState(false);
@@ -63,7 +68,8 @@ function App() {
   const commentaryQueueRef = useRef<Array<{ id: number; beforeFen: string; afterFen: string; move: string; side: 'White' | 'Black' }>>([]);
   const commentaryReadRef = useRef<DeepEngineRead>({ depth: 0, scoreCp: null, mate: null, pv: [] });
   const lozzaWorkerRef = useRef<Worker | null>(null);
-  const pendingRef = useRef<{ kind: 'play' | 'analysis'; fen: string; engine?: 'stockfish' | 'lozza' } | null>(null);
+  const pendingRef = useRef<{ kind: 'play' | 'analysis' | 'hint'; fen: string; engine?: 'stockfish' | 'lozza' } | null>(null);
+  const coachQuestionPendingRef = useRef(false);
   const lastEngineFenRef = useRef('');
   const analysisResultRef = useRef('No analysis yet.');
   const updateAnalysisResult = (value: string) => {
@@ -151,6 +157,26 @@ function App() {
         if (pending?.kind === 'analysis') {
           setAnalysisBusy(false);
           updateAnalysisResult(moveText && moveText !== '(none)' ? 'Best move: ' + moveText + ' · ' + analysisResultRef.current : 'No legal move in this position.');
+        } else if (pending?.kind === 'hint') {
+          setCoachBusy(false);
+          if (moveText && moveText !== '(none)') {
+            const position = new Chess(pending.fen);
+            try {
+              const played = position.move({ from: moveText.slice(0, 2) as Square, to: moveText.slice(2, 4) as Square, promotion: moveText[4] || 'q' });
+              const insight = explainPosition(pending.fen, position.fen(), played.san, position.turn() === 'b' ? 'White' : 'Black', { depth: 0, scoreCp: null, mate: null, pv: [] });
+              setCoachHint({ move: played.san, message: insight.message });
+              if (coachQuestionPendingRef.current) {
+                setCoachMessages(previous => [...previous, { role: 'coach', text: 'Stockfish’s top choice is ' + played.san + '. ' + insight.message }]);
+                coachQuestionPendingRef.current = false;
+              }
+            } catch {
+              setCoachHint({ move: 'Unavailable', message: 'I could not apply the engine result to this position. Try again.' });
+              coachQuestionPendingRef.current = false;
+            }
+          } else {
+            setCoachHint({ move: 'No legal move', message: 'This position has no legal move available.' });
+            coachQuestionPendingRef.current = false;
+          }
         } else if (pending?.kind === 'play' && pending.engine === 'stockfish' && moveText && moveText !== '(none)') {
           const next = new Chess(pending.fen);
           try {
@@ -329,6 +355,46 @@ function App() {
     setSelectedSquare(piece?.color === 'w' ? square : null);
   }
 
+  function requestCoachHint() {
+    if (engineStatus !== 'ready') { setNotice('Stockfish is still loading. Try again shortly.'); return; }
+    if (pendingRef.current) { setNotice('The engine is busy. Wait for the current search or move to finish.'); return; }
+    if (game.isGameOver()) { setNotice('The game is over. Start a new game to request a hint.'); return; }
+    if (game.turn() !== 'w') { setNotice('Wait until it is your turn to request a coach hint.'); return; }
+    setCoachHint(null);
+    setCoachBusy(true);
+    pendingRef.current = { kind: 'hint', fen: game.fen() };
+    workerRef.current?.postMessage('position fen ' + game.fen());
+    workerRef.current?.postMessage('go movetime 2200');
+  }
+
+  function askCoach() {
+    const question = coachQuestion.trim();
+    if (!question) return;
+    setCoachMessages(previous => [...previous, { role: 'you', text: question }]);
+    setCoachQuestion('');
+    if (/best move|hint|what should i play|which move|recommend|suggest a move/i.test(question)) {
+      coachQuestionPendingRef.current = true;
+      requestCoachHint();
+      return;
+    }
+    const latest = [...playCommentary].reverse().find(entry => entry.side === 'White');
+    let answer = '';
+    if (/why|explain|last move|my move/i.test(question)) {
+      answer = latest ? latest.move + ': ' + latest.message : 'Play a move first and I’ll explain what it changed. You can also ask me to calculate a move hint.';
+    } else if (/winning|better|advantage|evaluation|who is better/i.test(question)) {
+      answer = evaluationMate !== null ? (evaluationMate > 0 ? 'The current engine evaluation indicates a forced mate for White.' : 'The current engine evaluation indicates a forced mate for Black.') : 'Current evaluation: ' + (evaluationCp >= 0 ? 'White +' : 'Black +') + Math.abs(evaluationCp / 100).toFixed(2) + ' pawns. This is Stockfish’s assessment, not a guaranteed result.';
+    } else if (/threat|plan|position|strategy|idea/i.test(question)) {
+      answer = latest ? 'From the latest move, ' + latest.message : 'I need a played move or a position to discuss. Start a game, then ask about the last move or request a hint.';
+    } else {
+      answer = 'I can assess who is better, explain your latest move, or calculate a strong move for the current position. Try asking one of those questions.';
+    }
+    setCoachMessages(previous => [...previous, { role: 'coach', text: answer }]);
+    if (coachVoice && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(new SpeechSynthesisUtterance(answer));
+    }
+  }
+
   function analysePosition() {
     if (engineStatus !== 'ready') {
       updateAnalysisResult('Stockfish is still loading. Try again in a moment.');
@@ -395,6 +461,7 @@ function App() {
         {[
           { name: 'Library' as Tab, icon: BookOpen },
           { name: 'Play' as Tab, icon: Swords },
+          { name: 'Coach' as Tab, icon: GraduationCap },
           { name: 'Analysis' as Tab, icon: Activity },
           { name: 'Engine Arena' as Tab, icon: Trophy },
         ].map(item => <button key={item.name} className={'nav-item ' + (tab === item.name ? 'active' : '')} onClick={() => setTab(item.name)}><item.icon size={18} />{item.name}</button>)}
@@ -412,7 +479,7 @@ function App() {
               <div className="eyebrow"><span className="pulse" /> YOUR PERSONAL CHESS ENGINE HUB</div>
               <h1>One board.<br /><em>Many minds.</em></h1>
               <p>Play a legal game against Stockfish, analyse positions, and explore the engine collection.</p>
-              <div className="hero-actions"><button className="primary" onClick={() => setTab('Play')}><Play size={16} fill="currentColor" /> Play Stockfish</button><button className="secondary" onClick={() => setTab('Library')}>Explore library</button></div>
+              <div className="hero-actions"><button className="primary" onClick={() => setTab('Play')}><Play size={16} fill="currentColor" /> Play Stockfish</button><button className="secondary" onClick={() => setTab('Coach')}><GraduationCap size={16} /> Meet your coach</button></div>
             </div>
             <div className="hero-art"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="hero-knight">♞</div><div className="art-tag tag-top"><Cpu size={14} /> STOCKFISH 19 WASM</div><div className="art-tag tag-bottom">FULL NNUE • DEEP SEARCH</div></div>
           </section>
@@ -438,7 +505,8 @@ function App() {
                   <div className="evaluation-track"><div className="evaluation-black" /><div className="evaluation-white" style={{ width: (evaluationMate !== null ? (evaluationMate > 0 ? 100 : 0) : 100 / (1 + Math.exp(-evaluationCp / 400))) + '%' }} /></div>
                   <div className="evaluation-caption"><b>Evaluation</b><span>{evaluationMate !== null ? (evaluationMate > 0 ? 'White' : 'Black') + ' mates in ' + Math.abs(evaluationMate) : (evaluationCp >= 0 ? '+' : '') + (evaluationCp / 100).toFixed(2)}</span></div>
                 </div>
-                <div className="board-controls"><button className="secondary" onClick={startNewGame}>New game</button><span>{game.isCheckmate() ? 'Checkmate' : game.isDraw() ? 'Draw' : game.isCheck() ? 'Check!' : game.turn() === 'w' ? 'Your turn · White' : 'Stockfish to move'}</span></div>
+                <div className="board-controls"><button className="secondary" onClick={startNewGame}>New game</button><button className="coach-hint-button" disabled={coachBusy || engineStatus !== 'ready' || game.turn() !== 'w' || game.isGameOver()} onClick={requestCoachHint}><Lightbulb size={15} /> {coachBusy ? 'Thinking…' : 'Coach hint'}</button><span>{game.isCheckmate() ? 'Checkmate' : game.isDraw() ? 'Draw' : game.isCheck() ? 'Check!' : game.turn() === 'w' ? 'Your turn · White' : 'Stockfish to move'}</span></div>
+                {coachHint && <div className="coach-hint-card"><div><b>♟ Coach hint · {coachHint.move}</b><button className="text-button" onClick={() => setCoachHint(null)}>Dismiss</button></div><p>{coachHint.message}</p></div>}
                 <div className="move-list"><b>Moves</b><div>{moves.length ? moves.map((move, index) => <span key={index}>{index % 2 === 0 ? Math.floor(index / 2) + 1 + '. ' : ''}{move} </span>) : 'No moves yet'}</div></div>
                 <div className="row-actions"><button className="secondary" onClick={copyPlayPgn} disabled={moves.length === 0}>{pgnCopied ? 'PGN copied ✓' : 'Copy PGN'}</button></div>
               </div>
@@ -451,6 +519,19 @@ function App() {
                 <button className="primary full" disabled={playEngine === 'stockfish' ? engineStatus !== 'ready' : !lozzaReady} onClick={startNewGame}><Play size={16} /> New game</button>
                 <small className="muted">Stockfish uses up to 5 seconds per move. Lozza NNUE uses a lighter 1.8-second search to stay responsive on phones. Analysis remains powered by Stockfish.</small>
               </div>
+            </div>
+          </section>}
+
+          {tab === 'Coach' && <section className="section coach-section">
+            <div className="section-heading"><div><div className="eyebrow">YOUR PERSONAL CHESS TRAINER</div><h2>Stockfish Coach</h2><p>Ask about your latest move, check the evaluation, or request a calculated move hint. The engine runs locally on your device.</p></div><span className={'status ' + (engineStatus === 'ready' ? 'ready' : 'planned')}>{engineStatus === 'ready' ? '● Stockfish ready' : '○ Loading engine'}</span></div>
+            <div className="coach-grid">
+              <div className="coach-chat-card">
+                <div className="coach-profile"><div className="coach-avatar">♞</div><div><b>Stockfish Coach</b><small>Engine-powered study assistant</small></div><button className="voice-toggle" onClick={() => setCoachVoice(value => !value)} title={coachVoice ? 'Turn voice off' : 'Turn voice on'}>{coachVoice ? <Volume2 size={17} /> : <VolumeX size={17} />}</button></div>
+                <div className="coach-messages" aria-live="polite">{coachMessages.map((message, index) => <div className={'coach-message ' + message.role} key={index}><b>{message.role === 'you' ? 'You' : 'Coach'}</b><p>{message.text}</p></div>)}</div>
+                <div className="coach-prompts"><button onClick={() => setCoachQuestion('Why was my last move good or bad?')}>Explain my last move</button><button onClick={() => setCoachQuestion('Who is better in the current position?')}>Who is better?</button><button onClick={() => setCoachQuestion('Find the best move for me.')}>Find a move</button></div>
+                <form className="coach-input-row" onSubmit={event => { event.preventDefault(); askCoach(); }}><input value={coachQuestion} onChange={event => setCoachQuestion(event.target.value)} placeholder="Ask about your chess position…" /><button className="primary" type="submit" disabled={!coachQuestion.trim() || coachBusy}>Ask</button></form>
+              </div>
+              <aside className="coach-tools-card"><div className="eyebrow">ENGINE TOOLS</div><h3>Learn from the position</h3><p>Coach hints use Stockfish’s strongest calculated move. Explanations describe the resulting position rather than revealing a full continuation.</p><button className="primary full" onClick={() => { setTab('Play'); requestCoachHint(); }} disabled={engineStatus !== 'ready' || coachBusy || game.turn() !== 'w' || game.isGameOver()}><Lightbulb size={16} /> Calculate a move hint</button><button className="secondary full" onClick={() => { setAnalysisFen(game.fen()); setTab('Analysis'); }}>Study current position</button><div className="coach-disclaimer">Stockfish is a chess engine, not a human-like language model. This coach uses engine results and guided explanations; open-ended AI conversation is not connected yet.</div></aside>
             </div>
           </section>}
 
