@@ -60,6 +60,7 @@ function App() {
   const commentaryWorkerRef = useRef<Worker | null>(null);
   const commentaryReadyRef = useRef(false);
   const pendingCommentaryRef = useRef<{ id: number; beforeFen: string; afterFen: string; move: string; side: 'White' | 'Black' } | null>(null);
+  const commentaryQueueRef = useRef<Array<{ id: number; beforeFen: string; afterFen: string; move: string; side: 'White' | 'Black' }>>([]);
   const commentaryReadRef = useRef<DeepEngineRead>({ depth: 0, scoreCp: null, mate: null, pv: [] });
   const lozzaWorkerRef = useRef<Worker | null>(null);
   const pendingRef = useRef<{ kind: 'play' | 'analysis'; fen: string; engine?: 'stockfish' | 'lozza' } | null>(null);
@@ -109,6 +110,7 @@ function App() {
         pendingCommentaryRef.current = null;
         const insight = explainPosition(pending.beforeFen, pending.afterFen, pending.move, pending.side, commentaryReadRef.current);
         setPlayCommentary(previous => previous.map(entry => entry.id === pending.id ? { ...entry, ...insight } : entry));
+        startCommentarySearch();
       }
     };
     worker.postMessage('uci');
@@ -265,9 +267,11 @@ function App() {
   }, []);
 
   function startCommentarySearch() {
-    const pending = pendingCommentaryRef.current;
     const worker = commentaryWorkerRef.current;
-    if (!pending || !worker || !commentaryReadyRef.current) return;
+    if (!worker || !commentaryReadyRef.current || pendingCommentaryRef.current) return;
+    const pending = commentaryQueueRef.current.shift();
+    if (!pending) return;
+    pendingCommentaryRef.current = pending;
     commentaryReadRef.current = { depth: 0, scoreCp: null, mate: null, pv: [] };
     worker.postMessage('stop');
     worker.postMessage('position fen ' + pending.afterFen);
@@ -277,7 +281,7 @@ function App() {
   function queueDeepCommentary(beforeFen: string, afterFen: string, move: string, side: 'White' | 'Black') {
     const id = ++playCommentaryIdRef.current;
     setPlayCommentary(previous => [...previous.slice(-15), { id, side, move, mood: 'Analysing', emoji: '🔎', message: 'Stockfish is analysing the resulting position, candidate continuations and evaluation…' }]);
-    pendingCommentaryRef.current = { id, beforeFen, afterFen, move, side };
+    commentaryQueueRef.current.push({ id, beforeFen, afterFen, move, side });
     startCommentarySearch();
   }
 
@@ -285,6 +289,9 @@ function App() {
     workerRef.current?.postMessage('stop');
     lozzaWorkerRef.current?.postMessage('stop');
     pendingRef.current = null;
+    pendingCommentaryRef.current = null;
+    commentaryQueueRef.current = [];
+    commentaryWorkerRef.current?.postMessage('stop');
     lastEngineFenRef.current = '';
     setFen(START_FEN);
     movesRef.current = [];
