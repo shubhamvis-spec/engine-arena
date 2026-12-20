@@ -12,7 +12,7 @@ async function findPackageFile(fileName) {
   return join(packageRoot, relativePath);
 }
 
-for (const file of ['stockfish-19-single.js', 'stockfish-19-single.wasm']) {
+for (const file of ['stockfish-19-lite-single.js', 'stockfish-19-lite-single.wasm']) {
   const source = await findPackageFile(file);
   await access(source);
   await copyFile(source, resolve(publicEngine, file));
