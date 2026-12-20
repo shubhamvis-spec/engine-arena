@@ -1,0 +1,21 @@
+Engine Arena browser engine notices
+
+Berserk
+- Engine: Berserk 14 browser Emscripten build
+- License: GNU General Public License v3.0
+- Upstream source: https://github.com/jhonnold/berserk
+- Browser packaging and corresponding-source information: https://github.com/manthedan/0x88
+
+PlentyChess
+- Engine: PlentyChess 8.0.0 browser Emscripten build
+- License: GNU General Public License v3.0
+- Upstream source: https://github.com/Yoshie2000/PlentyChess
+- Browser packaging and corresponding-source information: https://github.com/manthedan/0x88
+
+Stormphrax
+- Engine: Stormphrax 8.0.0 browser Emscripten build
+- License: GNU General Public License v3.0 or later
+- Upstream source: https://github.com/Ciekce/Stormphrax
+- Browser packaging and corresponding-source information: https://github.com/manthedan/0x88
+
+These engines are loaded on demand from https://assets.0x88.app. Their code and neural-network assets remain the property of their respective projects and are distributed under their stated licenses. Engine Arena does not claim ownership or endorsement.
