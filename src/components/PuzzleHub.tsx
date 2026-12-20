@@ -78,6 +78,7 @@ export default function PuzzleHub() {
     const nextLevel=mode==='journey'?Math.max(1,Math.min(5,stats.journeyLevel+(ok?1:-1))):stats.journeyLevel;
     const next: PuzzleStats={...stats,attempted:stats.attempted+1,solved:stats.solved+(ok?1:0),rating:Math.max(400,stats.rating+(ok?12:-8)),streak:ok?stats.streak+1:0,bestStreak:Math.max(stats.bestStreak,ok?stats.streak+1:stats.bestStreak),journeyLevel:nextLevel,history:[{at:new Date().toISOString(),ok,mode,level:currentLevel},...stats.history].slice(0,50)};
     persist(next);
+    fetch('/api/me',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({puzzleStats:next})}).catch(()=>{});
     setFeedback(ok?'Brilliant! That matches Stockfish’s best move.':'Not quite. Stockfish found '+solution+'. The journey adjusts the next level based on this attempt.');
     setReveal(true); setSelected(null);
   }
