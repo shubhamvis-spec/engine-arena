@@ -41,6 +41,30 @@ export function explainPosition(beforeFen: string, afterFen: string, moveSan: st
   const supporters = last ? after.attackers(to, mover).length : 0;
   const attackers = last ? after.attackers(to, opponent).length : 0;
 
+  const enemyKnightSquares = after.board().flatMap((row, r) => row.flatMap((piece, file) =>
+    piece?.type === 'n' && piece.color === opponent ? [(`abcdefgh`[file] + (8 - r)) as Square] : []
+  ));
+  let enemyKnightLegalJumps = 0;
+  let enemyKnightPawnBlocks = 0;
+  const knightOffsets = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
+  for (const square of enemyKnightSquares) {
+    enemyKnightLegalJumps += after.moves({ square, verbose: true }).length;
+    const file = square.charCodeAt(0) - 97;
+    const rank = Number(square[1]);
+    for (const [df, dr] of knightOffsets) {
+      const targetFile = file + df, targetRank = rank + dr;
+      if (targetFile < 0 || targetFile > 7 || targetRank < 1 || targetRank > 8) continue;
+      const target = (`abcdefgh`[targetFile] + targetRank) as Square;
+      const occupant = after.get(target);
+      if (occupant?.color === opponent && occupant.type === 'p') enemyKnightPawnBlocks++;
+    }
+  }
+  if (enemyKnightSquares.length >= 2 && enemyKnightLegalJumps <= 5 && enemyKnightPawnBlocks >= 2) {
+    parts.push(`The opponent's two knights are cramped: together they have only ${enemyKnightLegalJumps} legal jumps, and their own pawns occupy ${enemyKnightPawnBlocks} potential knight-landing squares. That makes it harder for them to challenge the pawn advance or switch quickly to the kingside/queenside.`);
+  } else if (enemyKnightSquares.length > 0 && enemyKnightLegalJumps <= 2) {
+    parts.push(`The opponent's knight activity is restricted right now: only ${enemyKnightLegalJumps} legal knight jump(s) are available. Improving this piece may be one of their defensive priorities.`);
+  }
+
   if (last?.piece === 'p') {
     if (passedPawn(after, to as Square, mover)) {
       parts.push(`The pawn on ${to.toUpperCase()} is now a passed-pawn candidate: there is no opposing pawn on its file or neighbouring files that can stop it by a direct pawn challenge. That makes it a long-term promotion threat, not just a space-gaining push.`);
