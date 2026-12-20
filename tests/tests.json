@@ -1,0 +1,59 @@
+[
+  {
+    "name": "Play vs Stockfish and Lozza",
+    "sanity": true,
+    "viewport": "mobile",
+    "covers": [
+      "Stockfish 19 UCI play",
+      "Lozza NNUE UCI play",
+      "engine selection in Play",
+      "full PGN export"
+    ],
+    "description": "Checks the player can switch between Stockfish and Lozza and both engines return legal replies.",
+    "steps": [
+      "Open Play and play a move against Stockfish",
+      "Switch the opponent to Lozza NNUE and start a new game",
+      "Play a move and wait for Lozza's legal reply",
+      "Copy the PGN"
+    ],
+    "expected": "Both engines reply legally, and the PGN contains the full game history."
+  },
+  {
+    "name": "Engine Arena runs all integrated engines",
+    "viewport": "mobile",
+    "covers": [
+      "Stockfish arena worker",
+      "Arena Classic worker",
+      "Leela neural worker",
+      "Lozza NNUE worker",
+      "Berserk WebAssembly UCI worker",
+      "PlentyChess WebAssembly UCI worker",
+      "Stormphrax WebAssembly UCI worker",
+      "engine selection and match progression",
+      "display of published Elo estimates beside engine names"
+    ],
+    "description": "Checks the selectable engines can initialize and participate in a head-to-head match.",
+    "steps": [
+      "Open Engine Arena and check that Stockfish and PlentyChess show their published Elo estimates while other engines show Unrated",
+      "Select Berserk as White and Stockfish 19 as Black, wait for Berserk to load, then start the match and observe legal moves",
+      "Reset, select PlentyChess as White and Arena Classic as Black, wait for loading and observe legal moves",
+      "Reset, select Stormphrax as White and Stockfish 19 as Black, wait for loading and observe legal moves"
+    ],
+    "expected": "Engine selectors and match cards show the appropriate Elo estimate or Unrated label; Berserk, PlentyChess and Stormphrax initialize in their browser workers and return legal moves; existing engines remain selectable."
+  },
+  {
+    "name": "Stockfish analysis completes",
+    "viewport": "desktop",
+    "covers": [
+      "Stockfish UCI analysis",
+      "ten-second analysis budget"
+    ],
+    "description": "Checks FEN analysis returns a best move instead of remaining indefinitely in Searching.",
+    "steps": [
+      "Open Analysis",
+      "Choose Analyse position",
+      "Wait for the search to finish"
+    ],
+    "expected": "Analysis reports a best move after the bounded search."
+  }
+]
