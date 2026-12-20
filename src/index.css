@@ -140,3 +140,45 @@
   .arena-layout { grid-template-columns: 1fr; }
   .arena-actions button { flex: 1 1 auto; }
 }
+
+/* Move-by-move engine personalities */
+.engine-chat {
+  display: grid;
+  gap: 9px;
+  max-height: 440px;
+  overflow-y: auto;
+  margin: 9px 0 20px;
+  padding-right: 3px;
+}
+.engine-chat-empty {
+  padding: 14px;
+  border: 1px dashed #3a3e50;
+  border-radius: 10px;
+  color: #aeb2c2;
+  background: #141720;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.engine-chat-message {
+  padding: 11px 12px;
+  border: 1px solid #343849;
+  border-radius: 10px;
+  background: #171b27;
+}
+.engine-chat-message.white { border-left: 3px solid #e5e7eb; }
+.engine-chat-message.black { border-left: 3px solid #8b79db; }
+.engine-chat-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  color: #f2f1f7;
+  font-size: 11px;
+}
+.engine-chat-heading span { color: #c7bfdc; }
+.engine-chat-message p {
+  margin: 7px 0 0;
+  color: #c3c5d0;
+  font-size: 12px;
+  line-height: 1.55;
+}
