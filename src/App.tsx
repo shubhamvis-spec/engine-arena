@@ -7,7 +7,7 @@ type Tab = 'Library' | 'Play' | 'Analysis' | 'Engine Arena';
 type EngineStatus = 'loading' | 'ready' | 'error';
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const engineNames = [
-  { name: 'Stockfish', maker: 'Stockfish team', style: 'Full NNUE + search', status: 'Integrated', description: 'Full Stockfish 19 NNUE engine running locally in your browser with WebAssembly.' },
+  { name: 'Stockfish', maker: 'Stockfish team', style: 'Compact NNUE + search', status: 'Integrated', description: 'Stockfish 19 Lite NNUE engine running locally in your browser with WebAssembly.' },
   { name: 'Arena Classic', maker: 'Engine Arena', style: 'Alpha-beta search', status: 'Integrated', description: 'A lightweight local chess engine for head-to-head comparison and casual matches.' },
   { name: 'Leela Chess Zero', maker: 'LCZero team', style: 'Neural network + PUCT', status: 'Integrated', description: 'Browser-based Leela neural engine using the compact Tiny Gyal LCZero-trained network.' },
   { name: 'Lozza NNUE', maker: 'Colin Jenkins', style: 'JavaScript + NNUE', status: 'Integrated', description: 'A lightweight UCI chess engine that runs in a browser worker without WebAssembly.' },
@@ -34,7 +34,7 @@ function App() {
   const [tab, setTab] = useState<Tab>('Library');
   const [query, setQuery] = useState('');
   const [engineStatus, setEngineStatus] = useState<EngineStatus>('loading');
-  const [engineMessage, setEngineMessage] = useState('Loading Stockfish 19 WASM…');
+  const [engineMessage, setEngineMessage] = useState('Loading Stockfish 19 Lite WASM…');
   const [skill, setSkill] = useState(20);
   const [playEngine, setPlayEngine] = useState<'stockfish' | 'lozza'>('stockfish');
   const [lozzaReady, setLozzaReady] = useState(false);
@@ -77,7 +77,7 @@ function App() {
   );
 
   useEffect(() => {
-    const worker = new Worker('./engine/stockfish-19-single.js');
+    const worker = new Worker(new URL('./engine/stockfish-19-lite-single.js', document.baseURI));
     workerRef.current = worker;
     worker.onmessage = event => {
       const line = String(event.data ?? '').trim();
@@ -88,7 +88,7 @@ function App() {
         worker.postMessage('isready');
       } else if (line === 'readyok') {
         setEngineStatus('ready');
-        setEngineMessage('Stockfish 19 is ready on this device.');
+        setEngineMessage('Stockfish 19 Lite is ready on this device.');
       } else if (line.startsWith('info ')) {
         const depth = line.match(/\bdepth (\d+)/)?.[1];
         const cp = line.match(/\bscore cp (-?\d+)/)?.[1];
@@ -373,7 +373,7 @@ function App() {
                 <div className="row-actions"><button className="secondary" onClick={copyPlayPgn} disabled={moves.length === 0}>{pgnCopied ? 'PGN copied ✓' : 'Copy PGN'}</button></div>
               </div>
               <div className="engine-panel">
-                <div className="eyebrow">CHOOSE YOUR ENGINE</div><label htmlFor="play-engine">Opponent</label><select id="play-engine" value={playEngine} onChange={event => { workerRef.current?.postMessage('stop'); lozzaWorkerRef.current?.postMessage('stop'); pendingRef.current = null; lastEngineFenRef.current = ''; setPlayEngine(event.target.value as 'stockfish' | 'lozza'); }}><option value="stockfish">Stockfish 19 · Full NNUE</option><option value="lozza">Lozza NNUE · Lightweight</option></select><div className="selected-engine"><div className="engine-icon large">{playEngine === 'stockfish' ? '♟' : '♞'}</div><div><h3>{playEngine === 'stockfish' ? 'Stockfish 19' : 'Lozza NNUE'}</h3><span className={'status ' + ((playEngine === 'stockfish' ? engineStatus === 'ready' : lozzaReady) ? 'ready' : 'planned')}>{(playEngine === 'stockfish' ? engineStatus === 'ready' : lozzaReady) ? 'Ready' : 'Loading…'}</span></div></div>
+                <div className="eyebrow">CHOOSE YOUR ENGINE</div><label htmlFor="play-engine">Opponent</label><select id="play-engine" value={playEngine} onChange={event => { workerRef.current?.postMessage('stop'); lozzaWorkerRef.current?.postMessage('stop'); pendingRef.current = null; lastEngineFenRef.current = ''; setPlayEngine(event.target.value as 'stockfish' | 'lozza'); }}><option value="stockfish">Stockfish 19 Lite · Compact NNUE</option><option value="lozza">Lozza NNUE · Lightweight</option></select><div className="selected-engine"><div className="engine-icon large">{playEngine === 'stockfish' ? '♟' : '♞'}</div><div><h3>{playEngine === 'stockfish' ? 'Stockfish 19' : 'Lozza NNUE'}</h3><span className={'status ' + ((playEngine === 'stockfish' ? engineStatus === 'ready' : lozzaReady) ? 'ready' : 'planned')}>{(playEngine === 'stockfish' ? engineStatus === 'ready' : lozzaReady) ? 'Ready' : 'Loading…'}</span></div></div>
                 <p>{playEngine === 'stockfish' ? engineMessage : lozzaMessage}</p>
                 {playEngine === 'stockfish' && <><label htmlFor="skill">Playing strength · {skill}/20</label><input id="skill" className="skill-slider" type="range" min="1" max="20" value={skill} onChange={event => setSkill(Number(event.target.value))} /></>}
                 <div className="notice">{notice}</div>
@@ -387,7 +387,7 @@ function App() {
 
           {tab === 'Engine Arena' && <EngineArena />}
 
-          <footer><span>ENGINE ARENA <i>v0.2</i></span><span>Stockfish 19 · GPL-3.0-or-later · Runs in your browser</span></footer>
+          <footer><span>ENGINE ARENA <i>v0.2</i></span><span>Stockfish 19 Lite · GPL-3.0-or-later · Runs in your browser</span></footer>
         </div>
       </main>
       <div className="toast" role="status">{notice}</div>
