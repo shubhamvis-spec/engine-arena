@@ -197,4 +197,201 @@ function App() {
     if (!selectedReady || game.turn() !== 'b' || game.isGameOver() || tab !== 'Play') return;
     if (lastEngineFenRef.current === fen) return;
     lastEngineFenRef.current = fen;
-    pendingRef.current = { kind: 'play', fen, engine: playEngine };
+    pendingRef.current = { kind: 'play', fen, engine: playEngine };    if (playEngine === 'stockfish') {
+      workerRef.current?.postMessage('setoption name Skill Level value ' + skill);
+      workerRef.current?.postMessage('position fen ' + fen);
+      workerRef.current?.postMessage('go movetime 5000');
+      setNotice('Stockfish is thinking (up to 5 seconds)…');
+    } else {
+      lozzaWorkerRef.current?.postMessage('position fen ' + fen);
+      lozzaWorkerRef.current?.postMessage('go movetime 1800');
+      setNotice('Lozza NNUE is thinking (up to 1.8 seconds)…');
+    }
+  }, [fen, engineStatus, tab, skill, game, playEngine, lozzaReady]);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event);
+    };
+    const installedHandler = () => setInstalled(true);
+    window.addEventListener('beforeinstallprompt', handler);
+    window.addEventListener('appinstalled', installedHandler);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handler);
+      window.removeEventListener('appinstalled', installedHandler);
+    };
+  }, []);
+
+  function startNewGame() {
+    workerRef.current?.postMessage('stop');
+    lozzaWorkerRef.current?.postMessage('stop');
+    pendingRef.current = null;
+    lastEngineFenRef.current = '';
+    setFen(START_FEN);
+    movesRef.current = [];
+    setMoves([]);
+    setPgnCopied(false);
+    setSelectedSquare(null);
+    setNotice('New game started. You play White; Stockfish plays Black.');
+  }
+
+  function clickSquare(square: Square) {
+    if (game.turn() !== 'w' || game.isGameOver()) return;
+    const piece = game.get(square);
+    if (selectedSquare) {
+      try {
+        const next = new Chess(fen);
+        const move = next.move({ from: selectedSquare, to: square, promotion: 'q' });
+        if (move) {
+          workerRef.current?.postMessage('stop');
+          lozzaWorkerRef.current?.postMessage('stop');
+          pendingRef.current = null;
+          const updatedMoves = [...movesRef.current, move.san];
+          movesRef.current = updatedMoves;
+          setMoves(updatedMoves);
+          setPgnCopied(false);
+          setFen(next.fen());
+          setSelectedSquare(null);
+          setNotice('You played ' + move.san + '.');
+          return;
+        }
+      } catch { /* An illegal destination can become a new selection. */ }
+    }
+    setSelectedSquare(piece?.color === 'w' ? square : null);
+  }
+
+  function analysePosition() {
+    if (engineStatus !== 'ready') {
+      updateAnalysisResult('Stockfish is still loading. Try again in a moment.');
+      return;
+    }
+    try {
+      const position = new Chess();
+      position.load(analysisFen.trim());
+      workerRef.current?.postMessage('stop');
+      pendingRef.current = { kind: 'analysis', fen: position.fen() };
+      setAnalysisBusy(true);
+      updateAnalysisResult('Searching…');
+      workerRef.current?.postMessage('position fen ' + position.fen());
+      workerRef.current?.postMessage('go movetime 10000');
+    } catch {
+      updateAnalysisResult('That FEN is invalid. Check the position text and try again.');
+      setAnalysisBusy(false);
+    }
+  }
+
+  async function copyPlayPgn() {
+    const record = new Chess();
+    for (const san of movesRef.current) record.move(san);
+    record.header('Event', 'Play vs Stockfish');
+    record.header('White', 'Player');
+    record.header('Black', playEngine === 'stockfish' ? 'Stockfish 19' : 'Lozza NNUE');
+    const result = game.isCheckmate() ? (game.turn() === 'w' ? '0-1' : '1-0') : game.isDraw() ? '1/2-1/2' : '*';
+    record.header('Result', result);
+    const pgn = record.pgn();
+    try {
+      await navigator.clipboard.writeText(pgn);
+      setPgnCopied(true);
+      setNotice('Full game PGN copied to clipboard.');
+    } catch {
+      const field = document.createElement('textarea');
+      field.value = pgn;
+      field.setAttribute('readonly', '');
+      field.style.position = 'fixed';
+      field.style.opacity = '0';
+      document.body.appendChild(field);
+      field.select();
+      const copied = document.execCommand('copy');
+      field.remove();
+      setPgnCopied(copied);
+      setNotice(copied ? 'Full game PGN copied to clipboard.' : 'Clipboard blocked. Please copy the moves shown above.');
+    }
+  }
+
+  async function install() {
+    if (installPrompt) {
+      await installPrompt.prompt();
+      await installPrompt.userChoice;
+      setInstallPrompt(null);
+    } else {
+      setNotice(installed ? 'Engine Arena is already installed.' : 'On Android Chrome, open the browser menu and choose Install app or Add to Home screen.');
+    }
+  }
+
+  return (
+    <div className="shell">
+      <aside className="sidebar">
+        <div className="brand"><div className="brand-mark">♞</div><div><b>ENGINE ARENA</b><small>CHESS LABORATORY</small></div></div>
+        <div className="side-label">WORKSPACE</div>
+        {[
+          { name: 'Library' as Tab, icon: BookOpen },
+          { name: 'Play' as Tab, icon: Swords },
+          { name: 'Analysis' as Tab, icon: Activity },
+          { name: 'Engine Arena' as Tab, icon: Trophy },
+        ].map(item => <button key={item.name} className={'nav-item ' + (tab === item.name ? 'active' : '')} onClick={() => setTab(item.name)}><item.icon size={18} />{item.name}</button>)}
+        <div className="sidebar-bottom"><span className="online-dot" /> Local Stockfish engine <span>v0.2</span></div>
+      </aside>
+      <main className="main">
+        <header className="topbar">
+          <div className="mobile-brand">♞ ENGINE ARENA</div>
+          <div className="breadcrumb">Workspace <span>/</span> {tab}</div>
+          <div className="top-actions"><button className="icon-btn" onClick={install} title="Install app"><Download size={17} /></button><div className="avatar">EA</div></div>
+        </header>
+        <div className="content">
+          <section className="hero">
+            <div>
+              <div className="eyebrow"><span className="pulse" /> YOUR PERSONAL CHESS ENGINE HUB</div>
+              <h1>One board.<br /><em>Many minds.</em></h1>
+              <p>Play a legal game against Stockfish, analyse positions, and explore the engine collection.</p>
+              <div className="hero-actions"><button className="primary" onClick={() => setTab('Play')}><Play size={16} fill="currentColor" /> Play Stockfish</button><button className="secondary" onClick={() => setTab('Library')}>Explore library</button></div>
+            </div>
+            <div className="hero-art"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="hero-knight">♞</div><div className="art-tag tag-top"><Cpu size={14} /> STOCKFISH 19 WASM</div><div className="art-tag tag-bottom">FULL NNUE • DEEP SEARCH</div></div>
+          </section>
+
+          {tab === 'Library' && <section className="section">
+            <div className="section-heading"><div><div className="eyebrow">THE COLLECTION</div><h2>Engine library <span className="count">{engineNames.length}</span></h2><p>Stockfish, Leela, Arena Classic, Lozza, Berserk, PlentyChess and Stormphrax are available in the local engine arena.</p></div><div className="searchbox"><Search size={16} /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search engines…" /></div></div>
+            <div className="engine-grid">{filteredEngines.map(engine => <article className="engine-card" key={engine.name}><div className="engine-card-top"><div className="engine-icon">{engine.name === 'Stockfish' ? '♟' : '♞'}</div><span className={'status ' + (engine.status === 'Integrated' ? 'ready' : 'planned')}>{engine.status === 'Integrated' ? '● Integrated' : '○ Planned'}</span></div><h3>{engine.name}</h3><div className="maker">{engine.maker} · {engine.style}</div><p>{engine.description}</p><div className="card-foot"><span>{engine.name === 'Leela Chess Zero' ? 'On-device ONNX' : engine.status === 'Integrated' ? 'On-device WASM' : 'Not bundled'}</span><button onClick={() => { if (engine.name === 'Stockfish' || engine.name === 'Lozza NNUE') setTab('Play'); else if (engine.status === 'Integrated') setTab('Engine Arena'); else setNotice(engine.name + ' is not integrated yet.'); }}>{engine.status === 'Integrated' ? 'Play now ↗' : 'Details'}</button></div></article>)}</div>
+          </section>}
+
+          {tab === 'Play' && <section className="section">
+            <div className="section-heading"><div><div className="eyebrow">PLAY A GAME</div><h2>You vs Engine</h2><p>You play White. Your selected engine responds automatically as Black.</p></div><span className={'status ' + ((playEngine === 'stockfish' ? engineStatus === 'ready' : lozzaReady) ? 'ready' : 'planned')}>{(playEngine === 'stockfish' ? engineStatus === 'ready' : lozzaReady) ? '● Engine ready' : '○ Loading engine'}</span></div>
+            <div className="play-layout">
+              <div className="board-wrap">
+                <div className="board" role="group" aria-label="Chess board">{board.map((row, rowIndex) => row.map((piece, colIndex) => {
+                  const square = ('abcdefgh'[colIndex] + (8 - rowIndex)) as Square;
+                  const isPicked = selectedSquare === square;
+                  const isTarget = legalTargets.has(square);
+                  return <button key={square} aria-label={square + (piece ? ' ' + piece.color + ' ' + piece.type : '')} className={'square ' + ((rowIndex + colIndex) % 2 === 0 ? 'light' : 'dark') + (isPicked ? ' picked' : '') + (isTarget ? ' legal' : '')} onClick={() => clickSquare(square)}>{piece ? <span className={piece.color === 'w' ? 'piece-white' : 'piece-black'}>{pieceGlyph[piece.color + piece.type]}</span> : ''}{isTarget && !piece ? <span className="move-dot" /> : null}</button>;
+                }))}</div>
+                <div className="evaluation-panel" aria-label="Stockfish evaluation">
+                  <div className="evaluation-track"><div className="evaluation-black" /><div className="evaluation-white" style={{ width: (evaluationMate !== null ? (evaluationMate > 0 ? 100 : 0) : 100 / (1 + Math.exp(-evaluationCp / 400))) + '%' }} /></div>
+                  <div className="evaluation-caption"><b>Evaluation</b><span>{evaluationMate !== null ? (evaluationMate > 0 ? 'White' : 'Black') + ' mates in ' + Math.abs(evaluationMate) : (evaluationCp >= 0 ? '+' : '') + (evaluationCp / 100).toFixed(2)}</span></div>
+                </div>
+                <div className="board-controls"><button className="secondary" onClick={startNewGame}>New game</button><span>{game.isCheckmate() ? 'Checkmate' : game.isDraw() ? 'Draw' : game.isCheck() ? 'Check!' : game.turn() === 'w' ? 'Your turn · White' : 'Stockfish to move'}</span></div>
+                <div className="move-list"><b>Moves</b><div>{moves.length ? moves.map((move, index) => <span key={index}>{index % 2 === 0 ? Math.floor(index / 2) + 1 + '. ' : ''}{move} </span>) : 'No moves yet'}</div></div>
+                <div className="row-actions"><button className="secondary" onClick={copyPlayPgn} disabled={moves.length === 0}>{pgnCopied ? 'PGN copied ✓' : 'Copy PGN'}</button></div>
+              </div>
+              <div className="engine-panel">
+                <div className="eyebrow">CHOOSE YOUR ENGINE</div><label htmlFor="play-engine">Opponent</label><select id="play-engine" value={playEngine} onChange={event => { workerRef.current?.postMessage('stop'); lozzaWorkerRef.current?.postMessage('stop'); pendingRef.current = null; lastEngineFenRef.current = ''; setPlayEngine(event.target.value as 'stockfish' | 'lozza'); }}><option value="stockfish">Stockfish 19 · Full NNUE</option><option value="lozza">Lozza NNUE · Lightweight</option></select><div className="selected-engine"><div className="engine-icon large">{playEngine === 'stockfish' ? '♟' : '♞'}</div><div><h3>{playEngine === 'stockfish' ? 'Stockfish 19' : 'Lozza NNUE'}</h3><span className={'status ' + ((playEngine === 'stockfish' ? engineStatus === 'ready' : lozzaReady) ? 'ready' : 'planned')}>{(playEngine === 'stockfish' ? engineStatus === 'ready' : lozzaReady) ? 'Ready' : 'Loading…'}</span></div></div>
+                <p>{playEngine === 'stockfish' ? engineMessage : lozzaMessage}</p>
+                {playEngine === 'stockfish' && <><label htmlFor="skill">Playing strength · {skill}/20</label><input id="skill" className="skill-slider" type="range" min="1" max="20" value={skill} onChange={event => setSkill(Number(event.target.value))} /></>}
+                <div className="notice">{notice}</div>
+                <button className="primary full" disabled={playEngine === 'stockfish' ? engineStatus !== 'ready' : !lozzaReady} onClick={startNewGame}><Play size={16} /> New game</button>
+                <small className="muted">Stockfish uses up to 5 seconds per move. Lozza NNUE uses a lighter 1.8-second search to stay responsive on phones. Analysis remains powered by Stockfish.</small>
+              </div>
+            </div>
+          </section>}
+
+          {tab === 'Analysis' && <section className="section"><div className="eyebrow">POSITION STUDY</div><h2>Stockfish analysis</h2><p className="intro">Paste a FEN position and run a local Stockfish search. Use this for study and finished-game review.</p><div className="analysis-box"><label htmlFor="fen">FEN position</label><textarea id="fen" value={analysisFen} onChange={event => setAnalysisFen(event.target.value)} rows={3} /><div className="row-actions"><button className="secondary" onClick={() => setAnalysisFen(START_FEN)}>Starting position</button><button className="primary" disabled={engineStatus !== 'ready' || analysisBusy} onClick={analysePosition}>{analysisBusy ? 'Analysing…' : 'Analyse position'}</button></div><div className="notice" role="status">{analysisResult}</div><small className="muted">{engineStatus === 'ready' ? 'Stockfish is ready.' : engineMessage}</small></div></section>}
+
+          {tab === 'Engine Arena' && <EngineArena />}
+
+          <footer><span>ENGINE ARENA <i>v0.2</i></span><span>Stockfish 19 · GPL-3.0-or-later · Runs in your browser</span></footer>
+        </div>
+      </main>
+      <div className="toast" role="status">{notice}</div>
+    </div>
+  );
+}
+export default App;
