@@ -166,7 +166,9 @@ function App() {
               const insight = explainPosition(pending.fen, position.fen(), played.san, position.turn() === 'b' ? 'White' : 'Black', { depth: 0, scoreCp: null, mate: null, pv: [] });
               setCoachHint({ move: played.san, message: insight.message });
               if (coachQuestionPendingRef.current) {
-                setCoachMessages(previous => [...previous, { role: 'coach', text: 'Stockfish’s top choice is ' + played.san + '. ' + insight.message }]);
+                const reply = 'Stockfish’s top choice is ' + played.san + '. ' + insight.message;
+                setCoachMessages(previous => [...previous, { role: 'coach', text: reply }]);
+                if (coachVoice && 'speechSynthesis' in window) { window.speechSynthesis.cancel(); window.speechSynthesis.speak(new SpeechSynthesisUtterance(reply)); }
                 coachQuestionPendingRef.current = false;
               }
             } catch {
@@ -356,10 +358,10 @@ function App() {
   }
 
   function requestCoachHint() {
-    if (engineStatus !== 'ready') { setNotice('Stockfish is still loading. Try again shortly.'); return; }
-    if (pendingRef.current) { setNotice('The engine is busy. Wait for the current search or move to finish.'); return; }
-    if (game.isGameOver()) { setNotice('The game is over. Start a new game to request a hint.'); return; }
-    if (game.turn() !== 'w') { setNotice('Wait until it is your turn to request a coach hint.'); return; }
+    if (engineStatus !== 'ready') { coachQuestionPendingRef.current = false; setNotice('Stockfish is still loading. Try again shortly.'); return; }
+    if (pendingRef.current) { coachQuestionPendingRef.current = false; setNotice('The engine is busy. Wait for the current search or move to finish.'); return; }
+    if (game.isGameOver()) { coachQuestionPendingRef.current = false; setNotice('The game is over. Start a new game to request a hint.'); return; }
+    if (game.turn() !== 'w') { coachQuestionPendingRef.current = false; setNotice('Wait until it is your turn to request a coach hint.'); return; }
     setCoachHint(null);
     setCoachBusy(true);
     pendingRef.current = { kind: 'hint', fen: game.fen() };
