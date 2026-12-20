@@ -1,16 +1,20 @@
-import * as ort from "onnxruntime-web";
+import type { InferenceSession as OrtInferenceSession } from "onnxruntime-web";
 
-let session: ort.InferenceSession | null = null;
+let ort: typeof import("onnxruntime-web") | null = null;
+
+let session: OrtInferenceSession | null = null;
 let inputName = "/input/planes";
 let outputNames: string[] = [];
 
 export async function initModel(modelData: ArrayBuffer): Promise<void> {
-  // Configure ONNX Runtime
-  ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.1/dist/';
+  // Load ONNX Runtime directly from its CDN so its 28 MiB WASM binary is not bundled into Pages.
+  const runtimeUrl = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.1/dist/ort.mjs";
+  ort = await import(/* @vite-ignore */ runtimeUrl);
+  ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.1/dist/";
   ort.env.wasm.numThreads = 1; // Keep memory use predictable on mobile devices
 
   // Try WebGPU first, fallback to WASM
-  const providers: ort.InferenceSession.ExecutionProviderConfig[] = [];
+  const providers: OrtInferenceSession.ExecutionProviderConfig[] = [];
   if (typeof navigator !== "undefined" && "gpu" in navigator) {
     providers.push("webgpu");
   }
@@ -34,7 +38,7 @@ export interface InferenceResult {
 export async function runInference(
   inputTensor: Float32Array,
 ): Promise<InferenceResult> {
-  if (!session) throw new Error("Model not initialized");
+  if (!session || !ort) throw new Error("Model not initialized");
 
   const feeds: Record<string, ort.Tensor> = {
     [inputName]: new ort.Tensor("float32", inputTensor, [1, 112, 8, 8]),
