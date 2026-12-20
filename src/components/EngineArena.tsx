@@ -37,6 +37,7 @@ export default function EngineArena() {
   const commentaryWorkerRef = useRef<Worker | null>(null);
   const commentaryReadyRef = useRef(false);
   const pendingCommentaryRef = useRef<{ id: number; beforeFen: string; afterFen: string; move: string; side: 'White' | 'Black' } | null>(null);
+  const commentaryQueueRef = useRef<Array<{ id: number; beforeFen: string; afterFen: string; move: string; side: 'White' | 'Black' }>>([]);
   const commentaryReadRef = useRef<DeepEngineRead>({ depth: 0, scoreCp: null, mate: null, pv: [] });
   const stockfishRef = useRef<Worker | null>(null);
   const classicRef = useRef<Worker | null>(null);
@@ -61,9 +62,11 @@ export default function EngineArena() {
   }, [fen]);
 
   function startCommentarySearch() {
-    const pending = pendingCommentaryRef.current;
     const worker = commentaryWorkerRef.current;
-    if (!pending || !worker || !commentaryReadyRef.current) return;
+    if (!worker || !commentaryReadyRef.current || pendingCommentaryRef.current) return;
+    const pending = commentaryQueueRef.current.shift();
+    if (!pending) return;
+    pendingCommentaryRef.current = pending;
     commentaryReadRef.current = { depth: 0, scoreCp: null, mate: null, pv: [] };
     worker.postMessage('stop');
     worker.postMessage('position fen ' + pending.afterFen);
@@ -73,7 +76,7 @@ export default function EngineArena() {
   function queueDeepCommentary(beforeFen: string, afterFen: string, move: string, side: 'White' | 'Black') {
     const id = ++commentaryIdRef.current;
     setCommentary(previous => [...previous.slice(-11), { id, side, move, mood: 'Analysing', emoji: '🔎', message: 'Stockfish is analysing the resulting position, candidate continuations and evaluation…' }]);
-    pendingCommentaryRef.current = { id, beforeFen, afterFen, move, side };
+    commentaryQueueRef.current.push({ id, beforeFen, afterFen, move, side });
     startCommentarySearch();
   }
 
@@ -142,6 +145,7 @@ export default function EngineArena() {
         pendingCommentaryRef.current = null;
         const insight = explainPosition(pending.beforeFen, pending.afterFen, pending.move, pending.side, commentaryReadRef.current);
         setCommentary(previous => previous.map(entry => entry.id === pending.id ? { ...entry, ...insight } : entry));
+        startCommentarySearch();
       }
     };
     worker.postMessage('uci');
@@ -419,6 +423,9 @@ export default function EngineArena() {
     extraBlackRef.current?.postMessage({ type: 'command', command: 'stop' });
     matchIdRef.current += 1;
     pendingRef.current = false;
+    pendingCommentaryRef.current = null;
+    commentaryQueueRef.current = [];
+    commentaryWorkerRef.current?.postMessage('stop');
     fenRef.current = START_FEN;
     fenHistoryRef.current = [START_FEN];
     setFen(START_FEN);
@@ -464,6 +471,9 @@ export default function EngineArena() {
     extraBlackRef.current?.postMessage({ type: 'command', command: 'stop' });
     matchIdRef.current += 1;
     pendingRef.current = false;
+    pendingCommentaryRef.current = null;
+    commentaryQueueRef.current = [];
+    commentaryWorkerRef.current?.postMessage('stop');
     runningRef.current = false;
     setRunning(false);
     fenRef.current = START_FEN;
