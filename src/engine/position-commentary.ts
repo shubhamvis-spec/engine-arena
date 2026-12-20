@@ -86,11 +86,37 @@ export function explainPosition(beforeFen: string, afterFen: string, moveSan: st
 
   const pv = pvAsSan(afterFen, read.pv);
   if (pv.length) {
-    const line = pv.join(' ');
-    parts.push(`Stockfish's best continuation from this exact position is ${line}. This is the concrete follow-up to the move: it shows the squares and exchanges the engine considers most important, rather than guessing at a plan from the move's name.`);
-    const first = pv[0];
-    if (first.includes('x')) parts.push(`Notice the immediate capture in ${first}: the engine is prioritising material or removing a key defender.`);
-    else if (first.includes('+') || first.includes('#')) parts.push(`The forcing check in ${first} matters because the opponent must answer it before carrying out their own plan.`);
+    parts.push(`Stockfish's top continuation is ${pv.join(' ')}.`);
+    const explainPvMove = (san: string, fen: string, label: string) => {
+      const position = new Chess(fen);
+      try {
+        const uci = read.pv[pv.indexOf(san)];
+        const move = position.move({ from: uci.slice(0, 2) as Square, to: uci.slice(2, 4) as Square, promotion: uci[4] || 'q' });
+        if (!move) return;
+        const who = move.color === 'w' ? 'White' : 'Black';
+        const destination = move.to.toUpperCase();
+        let idea = '';
+        if (move.san.includes('#')) idea = 'it ends the game immediately';
+        else if (move.san.includes('+')) idea = 'it forces the king to respond before the opponent can carry out another plan';
+        else if (move.captured) idea = `it removes the ${pieceName[move.captured] || 'piece'} on ${destination}`;
+        else if (move.flags.includes('k') || move.flags.includes('q')) idea = 'it brings the king to safety and connects the rooks';
+        else if (move.piece === 'p' && ['d', 'e'].includes(move.to[0])) idea = 'it directly contests the centre and changes which central squares can be occupied';
+        else if (move.piece === 'n') idea = `it develops the knight to ${destination}, increasing pressure on central squares`;
+        else if (move.piece === 'b') idea = `it activates the bishop toward the long diagonals and can increase pressure on the centre`;
+        else if (move.piece === 'r') idea = `it brings the rook onto the ${move.to[0]}-file, where open or semi-open lines may become useful`;
+        else idea = `it improves the ${pieceName[move.piece] || 'piece'} and prepares the next phase of the position`;
+        parts.push(`${label}: ${who}'s ${move.san} matters because ${idea}.`);
+      } catch { /* The PV may be truncated; keep the verified SAN line above. */ }
+    };
+    if (pv[0]) explainPvMove(pv[0], afterFen, 'The immediate point');
+    if (pv[1]) {
+      const firstUci = read.pv[0];
+      const afterFirst = new Chess(afterFen);
+      try {
+        afterFirst.move({ from: firstUci.slice(0, 2) as Square, to: firstUci.slice(2, 4) as Square, promotion: firstUci[4] || 'q' });
+        explainPvMove(pv[1], afterFirst.fen(), 'The follow-up');
+      } catch { /* Keep the main line if the PV cannot be replayed. */ }
+    }
   }
 
   const scoreForMover = read.scoreCp === null ? null : (mover === 'w' ? read.scoreCp : -read.scoreCp);
