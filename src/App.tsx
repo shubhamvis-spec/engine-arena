@@ -237,9 +237,9 @@ function App() {
     const piece = pieceNames[played.piece] || 'piece';
     const square = played.to.toUpperCase();
     let mood = 'Focused', emoji = '🧠', message = '';
-    if (played.san.includes('#')) { mood = 'Victorious'; emoji = '🏆'; message = 'Checkmate. That's the finish — game over.'; }
-    else if (played.san.includes('+')) { mood = 'Aggressive'; emoji = '🔥'; message = 'Check! The king has to respond, so I am asking a direct question.'; }
-    else if (played.flags.includes('k') || played.flags.includes('q')) { mood = 'Composed'; emoji = '🛡️'; message = 'Castling gets my king safer and brings the rook into the game.'; }
+    if (played.san.includes('#')) { mood = 'Victorious'; emoji = '🏆'; message = "Checkmate. That's the finish — game over."; }
+    else if (played.san.includes('+')) { mood = 'Aggressive'; emoji = '🔥'; message = "Check! The king has to respond, so I am asking a direct question."; }
+    else if (played.flags.includes('k') || played.flags.includes('q')) { mood = 'Composed'; emoji = '🛡️'; message = "Castling gets my king safer and brings the rook into the game."; }
     else if (played.captured) { mood = 'Fierce'; emoji = '⚔️'; message = `I take the ${pieceNames[played.captured] || 'piece'} on ${square}. That exchange changes the material and the available lines.`; }
     else if (played.piece === 'p') { message = `I push the pawn to ${square}, claiming space and challenging the opponent's control of the centre.`; }
     else { message = `I develop my ${piece} to ${square}, improving its activity and coordinating it with the rest of my pieces.`; }
