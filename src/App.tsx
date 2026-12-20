@@ -92,10 +92,10 @@ function App() {
       if (line === 'uciok') { worker.postMessage('setoption name Hash value 64'); worker.postMessage('isready'); }
       else if (line === 'readyok') { commentaryReadyRef.current = true; startCommentarySearch(); }
       else if (line.startsWith('info ')) {
-        const depth = Number(line.match(/\\bdepth (\\d+)/)?.[1] || 0);
-        const cp = line.match(/\\bscore cp (-?\\d+)/)?.[1];
-        const mate = line.match(/\\bscore mate (-?\\d+)/)?.[1];
-        const pv = line.match(/\\bpv (.+)$/)?.[1]?.split(/\\s+/) || [];
+        const depth = Number(line.match(/\bdepth (\\d+)/)?.[1] || 0);
+        const cp = line.match(/\bscore cp (-?\\d+)/)?.[1];
+        const mate = line.match(/\bscore mate (-?\\d+)/)?.[1];
+        const pv = line.match(/\bpv (.+)$/)?.[1]?.split(/\s+/) || [];
         const turn = pendingCommentaryRef.current?.afterFen.split(' ')[1];
         commentaryReadRef.current = {
           depth,
@@ -196,7 +196,7 @@ function App() {
         setLozzaReady(true);
         setLozzaMessage('Lozza NNUE is ready in your browser.');
       } else if (line.startsWith('bestmove ')) {
-        const moveText = line.split(/\\s+/)[1];
+        const moveText = line.split(/\s+/)[1];
         const pending = pendingRef.current;
         if (pending?.kind !== 'play' || pending.engine !== 'lozza') return;
         pendingRef.current = null;
