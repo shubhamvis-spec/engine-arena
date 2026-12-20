@@ -74,7 +74,7 @@ export default function PuzzleHub() {
     worker.current?.postMessage('position fen '+position.fen());
     worker.current?.postMessage('go movetime '+band.time);
   }
-  function finish(ok:boolean,played:string) {
+  function finish(ok:boolean) {
     const nextLevel=mode==='journey'?Math.max(1,Math.min(5,stats.journeyLevel+(ok?1:-1))):stats.journeyLevel;
     const next: PuzzleStats={...stats,attempted:stats.attempted+1,solved:stats.solved+(ok?1:0),rating:Math.max(400,stats.rating+(ok?12:-8)),streak:ok?stats.streak+1:0,bestStreak:Math.max(stats.bestStreak,ok?stats.streak+1:stats.bestStreak),journeyLevel:nextLevel,history:[{at:new Date().toISOString(),ok,mode,level:currentLevel},...stats.history].slice(0,50)};
     persist(next);
@@ -91,7 +91,7 @@ export default function PuzzleHub() {
       const legal=game.moves({square:selected,verbose:true}).find(m=>m.to===square);
       if(legal) {
         const correct=candidate===solution || (candidate.slice(0,4)===solution.slice(0,4) && (!solution[4] || candidate[4]===solution[4]));
-        finish(correct,candidate);
+        finish(correct);
         return;
       }
     }
