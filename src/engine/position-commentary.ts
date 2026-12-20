@@ -121,7 +121,8 @@ export function explainPosition(beforeFen: string, afterFen: string, moveSan: st
 
   const scoreForMover = read.scoreCp === null ? null : (mover === 'w' ? read.scoreCp : -read.scoreCp);
   let mood = 'Focused', emoji = '🧠';
-  if (scoreForMover !== null && scoreForMover > 450) { mood = 'Confident'; emoji = '😎'; }
+  if (scoreForMover !== null && scoreForMover > 450 && side === 'Black') { mood = 'Savage'; emoji = '😈'; }
+  else if (scoreForMover !== null && scoreForMover > 450) { mood = 'Confident'; emoji = '😎'; }
   else if (scoreForMover !== null && scoreForMover < -450) { mood = 'Under pressure'; emoji = '😰'; }
   else if (scoreForMover !== null && scoreForMover > 180) { mood = 'Optimistic'; emoji = '🙂'; }
   else if (scoreForMover !== null && scoreForMover < -180) { mood = 'Cautious'; emoji = '😟'; }
