@@ -46,6 +46,9 @@ function App() {
   const [moves, setMoves] = useState<string[]>([]);
   const movesRef = useRef<string[]>([]);
   const [pgnCopied, setPgnCopied] = useState(false);
+  const [playCommentary, setPlayCommentary] = useState<Array<{ id: number; side: 'White' | 'Black'; move: string; mood: string; emoji: string; message: string }>>([]);
+  const playCommentaryIdRef = useRef(0);
+  const playEvaluationRef = useRef(0);
   const [analysisFen, setAnalysisFen] = useState(START_FEN);
   const [analysisResult, setAnalysisResult] = useState('No analysis yet.');
   const [analysisBusy, setAnalysisBusy] = useState(false);
@@ -96,7 +99,7 @@ function App() {
         const pending = pendingRef.current;
         if (pending) {
           const perspective = pending.fen.split(' ')[1] === 'b' ? -1 : 1;
-          if (cp) setEvaluationCp(Number(cp) * perspective);
+          if (cp) { playEvaluationRef.current = Number(cp) * perspective; setEvaluationCp(Number(cp) * perspective); }
           if (mate) setEvaluationMate(Number(mate) * perspective);
           else setEvaluationMate(null);
         }
@@ -113,11 +116,13 @@ function App() {
         } else if (pending?.kind === 'play' && pending.engine === 'stockfish' && moveText && moveText !== '(none)') {
           const next = new Chess(pending.fen);
           try {
-            next.move({
+            const played = next.move({
               from: moveText.slice(0, 2) as Square,
               to: moveText.slice(2, 4) as Square,
               promotion: moveText[4] || 'q',
             });
+            const insight = describePlayMove(new Chess(pending.fen), next, played, 'Black');
+            addPlayComment('Black', played.san, insight);
             const history = next.history();
             const played = history[history.length - 1];
             if (played) {
@@ -163,7 +168,9 @@ function App() {
         if (moveText && moveText !== '(none)') {
           const next = new Chess(pending.fen);
           try {
-            next.move({ from: moveText.slice(0, 2) as Square, to: moveText.slice(2, 4) as Square, promotion: moveText[4] || 'q' });
+            const played = next.move({ from: moveText.slice(0, 2) as Square, to: moveText.slice(2, 4) as Square, promotion: moveText[4] || 'q' });
+            const insight = describePlayMove(new Chess(pending.fen), next, played, 'Black');
+            addPlayComment('Black', played.san, insight);
             const history = next.history();
             const played = history[history.length - 1];
             if (played) {
@@ -223,6 +230,36 @@ function App() {
     };
   }, []);
 
+  function describePlayMove(before: Chess, after: Chess, played: ReturnType<Chess['move']>, side: 'White' | 'Black') {
+    const score = playEvaluationRef.current;
+    const sideScore = side === 'White' ? score : -score;
+    const pieceNames: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+    const piece = pieceNames[played.piece] || 'piece';
+    const square = played.to.toUpperCase();
+    let mood = 'Focused', emoji = '🧠', message = '';
+    if (played.san.includes('#')) { mood = 'Victorious'; emoji = '🏆'; message = 'Checkmate. That's the finish — game over.'; }
+    else if (played.san.includes('+')) { mood = 'Aggressive'; emoji = '🔥'; message = 'Check! The king has to respond, so I am asking a direct question.'; }
+    else if (played.flags.includes('k') || played.flags.includes('q')) { mood = 'Composed'; emoji = '🛡️'; message = 'Castling gets my king safer and brings the rook into the game.'; }
+    else if (played.captured) { mood = 'Fierce'; emoji = '⚔️'; message = `I take the ${pieceNames[played.captured] || 'piece'} on ${square}. That exchange changes the material and the available lines.`; }
+    else if (played.piece === 'p') { message = `I push the pawn to ${square}, claiming space and challenging the opponent's control of the centre.`; }
+    else { message = `I develop my ${piece} to ${square}, improving its activity and coordinating it with the rest of my pieces.`; }
+    if (sideScore > 450 && side === 'Black') {
+      mood = 'Savage'; emoji = '😈';
+      message += ' You are running out of comfortable squares. I am tightening the grip — one accurate move at a time.';
+    } else if (sideScore < -300) {
+      mood = side === 'Black' ? 'Nervous' : 'Under pressure'; emoji = '😰';
+      message += ' This position is getting uncomfortable. I need to stay precise and find a way back.';
+    } else if (sideScore > 250 && side === 'Black' && !played.san.includes('#')) {
+      mood = 'Confident'; emoji = '😎';
+      message += ' I like what I see. Now I just need to convert this advantage.';
+    }
+    return { mood, emoji, message };
+  }
+
+  function addPlayComment(side: 'White' | 'Black', move: string, insight: { mood: string; emoji: string; message: string }) {
+    setPlayCommentary(previous => [...previous.slice(-15), { id: ++playCommentaryIdRef.current, side, move, ...insight }]);
+  }
+
   function startNewGame() {
     workerRef.current?.postMessage('stop');
     lozzaWorkerRef.current?.postMessage('stop');
@@ -232,6 +269,8 @@ function App() {
     movesRef.current = [];
     setMoves([]);
     setPgnCopied(false);
+    setPlayCommentary([]);
+    playEvaluationRef.current = 0;
     setSelectedSquare(null);
     setNotice('New game started. You play White; Stockfish plays Black.');
   }
@@ -244,6 +283,7 @@ function App() {
         const next = new Chess(fen);
         const move = next.move({ from: selectedSquare, to: square, promotion: 'q' });
         if (move) {
+          addPlayComment('White', move.san, describePlayMove(new Chess(fen), next, move, 'White'));
           workerRef.current?.postMessage('stop');
           lozzaWorkerRef.current?.postMessage('stop');
           pendingRef.current = null;
@@ -358,12 +398,14 @@ function App() {
             <div className="section-heading"><div><div className="eyebrow">PLAY A GAME</div><h2>You vs Engine</h2><p>You play White. Your selected engine responds automatically as Black.</p></div><span className={'status ' + ((playEngine === 'stockfish' ? engineStatus === 'ready' : lozzaReady) ? 'ready' : 'planned')}>{(playEngine === 'stockfish' ? engineStatus === 'ready' : lozzaReady) ? '● Engine ready' : '○ Loading engine'}</span></div>
             <div className="play-layout">
               <div className="board-wrap">
+                <div className="engine-chat-lane black"><div className="engine-chat-lane-title">♟ BLACK · {playEngine === 'stockfish' ? 'Stockfish' : 'Lozza'}</div><div className="engine-chat-lane-body" aria-live="polite">{[...playCommentary].reverse().find(entry => entry.side === 'Black') ? (() => { const entry = [...playCommentary].reverse().find(item => item.side === 'Black')!; return <><b>{entry.move} · {entry.emoji} {entry.mood}</b><p>{entry.message}</p></>; })() : <span>Waiting for Black's first move…</span>}</div></div>
                 <div className="board" role="group" aria-label="Chess board">{board.map((row, rowIndex) => row.map((piece, colIndex) => {
                   const square = ('abcdefgh'[colIndex] + (8 - rowIndex)) as Square;
                   const isPicked = selectedSquare === square;
                   const isTarget = legalTargets.has(square);
                   return <button key={square} aria-label={square + (piece ? ' ' + piece.color + ' ' + piece.type : '')} className={'square ' + ((rowIndex + colIndex) % 2 === 0 ? 'light' : 'dark') + (isPicked ? ' picked' : '') + (isTarget ? ' legal' : '')} onClick={() => clickSquare(square)}>{piece ? <span className={piece.color === 'w' ? 'piece-white' : 'piece-black'}>{pieceGlyph[piece.color + piece.type]}</span> : ''}{isTarget && !piece ? <span className="move-dot" /> : null}</button>;
                 }))}</div>
+                <div className="engine-chat-lane white"><div className="engine-chat-lane-title">♙ WHITE · YOU</div><div className="engine-chat-lane-body">{[...playCommentary].reverse().find(entry => entry.side === 'White') ? (() => { const entry = [...playCommentary].reverse().find(item => item.side === 'White')!; return <><b>{entry.move} · {entry.emoji} {entry.mood}</b><p>{entry.message}</p></>; })() : <span>Your move commentary will appear here.</span>}</div></div>
                 <div className="evaluation-panel" aria-label="Stockfish evaluation">
                   <div className="evaluation-track"><div className="evaluation-black" /><div className="evaluation-white" style={{ width: (evaluationMate !== null ? (evaluationMate > 0 ? 100 : 0) : 100 / (1 + Math.exp(-evaluationCp / 400))) + '%' }} /></div>
                   <div className="evaluation-caption"><b>Evaluation</b><span>{evaluationMate !== null ? (evaluationMate > 0 ? 'White' : 'Black') + ' mates in ' + Math.abs(evaluationMate) : (evaluationCp >= 0 ? '+' : '') + (evaluationCp / 100).toFixed(2)}</span></div>
@@ -373,6 +415,7 @@ function App() {
                 <div className="row-actions"><button className="secondary" onClick={copyPlayPgn} disabled={moves.length === 0}>{pgnCopied ? 'PGN copied ✓' : 'Copy PGN'}</button></div>
               </div>
               <div className="engine-panel">
+                <div className="eyebrow">RECENT THOUGHTS</div><div className="engine-chat play-chat-history">{playCommentary.length ? playCommentary.slice().reverse().map(entry => <div className={`engine-chat-message ${entry.side.toLowerCase()}`} key={entry.id}><div className="engine-chat-heading"><b>{entry.side} · {entry.move}</b><span>{entry.emoji} {entry.mood}</span></div><p>{entry.message}</p></div>) : <div className="engine-chat-empty">Both sides will comment after each move.</div>}</div>
                 <div className="eyebrow">CHOOSE YOUR ENGINE</div><label htmlFor="play-engine">Opponent</label><select id="play-engine" value={playEngine} onChange={event => { workerRef.current?.postMessage('stop'); lozzaWorkerRef.current?.postMessage('stop'); pendingRef.current = null; lastEngineFenRef.current = ''; setPlayEngine(event.target.value as 'stockfish' | 'lozza'); }}><option value="stockfish">Stockfish 19 Lite · Compact NNUE</option><option value="lozza">Lozza NNUE · Lightweight</option></select><div className="selected-engine"><div className="engine-icon large">{playEngine === 'stockfish' ? '♟' : '♞'}</div><div><h3>{playEngine === 'stockfish' ? 'Stockfish 19' : 'Lozza NNUE'}</h3><span className={'status ' + ((playEngine === 'stockfish' ? engineStatus === 'ready' : lozzaReady) ? 'ready' : 'planned')}>{(playEngine === 'stockfish' ? engineStatus === 'ready' : lozzaReady) ? 'Ready' : 'Loading…'}</span></div></div>
                 <p>{playEngine === 'stockfish' ? engineMessage : lozzaMessage}</p>
                 {playEngine === 'stockfish' && <><label htmlFor="skill">Playing strength · {skill}/20</label><input id="skill" className="skill-slider" type="range" min="1" max="20" value={skill} onChange={event => setSkill(Number(event.target.value))} /></>}
