@@ -198,3 +198,146 @@ export async function mctsSearch(
     if (!node.terminal) {
       const nodeIsBlack = game.turn() === 'b'
       await expandNode(node, game, gameHistory, nodeIsBlack)
+    }
+
+    // Get value to backpropagate
+    let value: number
+    let wdl: [number, number, number]
+    if (node.terminal) {
+      value = node.terminalValue
+      // Terminal WDL
+      if (value > 0) wdl = [1, 0, 0]
+      else if (value < 0) wdl = [0, 0, 1]
+      else wdl = [0, 1, 0]
+    } else {
+      // Use the value from expansion (stored during expandNode)
+      value = node.visits > 0 ? node.totalValue / node.visits : 0
+      wdl = node.visits > 0
+        ? node.wdlSum.map((v) => v / node.visits) as [number, number, number]
+        : [0.5, 0, 0.5]
+    }
+
+    // Backpropagation: walk back to root, flipping value at each level
+    backpropagate(node, value, wdl)
+
+    nodesSearched = i + 1
+
+    // Progress reporting
+    if (onProgress && (i % 10 === 0 || i === nodeLimit - 1)) {
+      onProgress({ nodes: nodesSearched, totalNodes: nodeLimit })
+    }
+  }
+
+  // Select best move by visit count
+  const sortedMoves = [...root.children.entries()]
+    .map(([move, child]) => ({
+      move,
+      visits: child.visits,
+      q: -qValue(child), // Negate: report Q from root's perspective
+      prior: child.prior,
+    }))
+    .sort((a, b) => b.visits - a.visits)
+
+  const rootWdl: [number, number, number] = root.visits > 0
+    ? [root.wdlSum[0] / root.visits, root.wdlSum[1] / root.visits, root.wdlSum[2] / root.visits]
+    : [0.5, 0, 0.5]
+
+  return {
+    bestMove: sortedMoves[0].move,
+    bestVisits: sortedMoves[0].visits,
+    totalNodes: nodesSearched,
+    topMoves: sortedMoves.slice(0, 5),
+    wdl: rootWdl,
+  }
+}
+
+// --- Expansion ---
+
+async function expandNode(
+  node: MCTSNode,
+  game: Chess,
+  history: string[],
+  isBlack: boolean,
+): Promise<void> {
+  // Check for terminal states
+  if (game.isGameOver()) {
+    node.terminal = true
+    node.expanded = true
+    if (game.isCheckmate()) {
+      // The side that just got checkmated loses.
+      // From the side-to-move's perspective (who is checkmated), this is a loss.
+      node.terminalValue = -1
+    } else {
+      // Draw
+      node.terminalValue = 0
+    }
+    // Backprop will handle this value
+    node.visits = 1
+    node.totalValue = node.terminalValue
+    if (node.terminalValue > 0) node.wdlSum = [1, 0, 0]
+    else if (node.terminalValue < 0) node.wdlSum = [0, 0, 1]
+    else node.wdlSum = [0, 1, 0]
+    return
+  }
+
+  // Run inference
+  const inputTensor = encodeFenHistory(history)
+  const result = await runInference(inputTensor)
+
+  // Get legal moves
+  const verboseMoves = game.moves({ verbose: true })
+  const legalMoves = verboseMoves.map(moveToUCI)
+
+  // Get priors from policy
+  const priors = getPriors(result.policy, legalMoves, isBlack)
+
+  // Create child nodes
+  for (const uci of legalMoves) {
+    const prior = priors.get(uci) ?? (1 / legalMoves.length)
+    node.children.set(uci, createNode(uci, node, prior))
+  }
+
+  node.expanded = true
+
+  // Store the evaluation at this node
+  // Value from WDL: win - loss (from the network's perspective = side-to-move)
+  const value = result.wdl[0] - result.wdl[2]
+  node.visits = 1
+  node.totalValue = value
+  node.wdlSum = [...result.wdl]
+}
+
+// --- Backpropagation ---
+
+function backpropagate(
+  node: MCTSNode,
+  value: number,
+  wdl: [number, number, number],
+): void {
+  // Walk from the expanded node back to root.
+  // Skip the node itself (already has its value from expansion).
+  let current = node.parent
+  let v = -value // Flip because parent is the opponent
+  let currentWdl: [number, number, number] = [wdl[2], wdl[1], wdl[0]] // Flip W and L
+
+  while (current !== null) {
+    current.visits += 1
+    current.totalValue += v
+    current.wdlSum[0] += currentWdl[0]
+    current.wdlSum[1] += currentWdl[1]
+    current.wdlSum[2] += currentWdl[2]
+
+    v = -v
+    currentWdl = [currentWdl[2], currentWdl[1], currentWdl[0]]
+    current = current.parent
+  }
+}
+
+// --- UCI move parsing ---
+
+function uciToMove(uci: string): { from: string; to: string; promotion?: string } {
+  const from = uci.slice(0, 2)
+  const to = uci.slice(2, 4)
+  const promotion = uci.length > 4 ? uci[4] : undefined
+  return { from, to, promotion }
+}
