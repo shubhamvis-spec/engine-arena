@@ -198,3 +198,323 @@ export default function EngineArena() {
         else {
           pendingRef.current = false;
           runningRef.current = false;
+          setRunning(false);
+          setStatus('Leela returned no move. Reset the match and try again.');
+        }
+      } else if (message.type === 'error') {
+        leelaBusyRef.current = false;
+        setLeelaBusy(false);
+        if (message.requestId !== undefined && message.requestId !== matchIdRef.current) return;
+        pendingRef.current = false;
+        runningRef.current = false;
+        setRunning(false);
+        setStatus('Leela search error: ' + (message.error || 'Unknown error'));
+      }
+    };
+    leela.onerror = () => {
+      setLeelaReady(false);
+      setLeelaStatus('Worker failed to start');
+    };
+
+    return () => {
+      worker.postMessage('quit');
+      worker.terminate();
+      extraWhiteRef.current?.terminate();
+      extraBlackRef.current?.terminate();
+      classic.terminate();
+      leela.terminate();
+      lozza.postMessage('quit');
+      lozza.terminate();
+      stockfishRef.current = null;
+      classicRef.current = null;
+      leelaRef.current = null;
+      lozzaRef.current = null;
+      extraWhiteRef.current = null;
+      extraBlackRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const setupExtra = (slot: 'white' | 'black', choice: EngineChoice) => {
+      const ref = slot === 'white' ? extraWhiteRef : extraBlackRef;
+      const setReady = slot === 'white' ? setExtraWhiteReady : setExtraBlackReady;
+      ref.current?.terminate();
+      ref.current = null;
+      setReady(false);
+      if (!['berserk', 'plentychess', 'stormphrax'].includes(choice)) return;
+      const worker = new Worker('./engine/extra-uci-worker.js');
+      ref.current = worker;
+      worker.onmessage = event => {
+        const message = event.data as { type?: string; engine?: string; line?: string; bestmove?: string; id?: number; error?: string };
+        if (message.type === 'ready') setReady(true);
+        else if (message.type === 'bestmove') {
+          if (message.id !== matchIdRef.current || !pendingRef.current || !runningRef.current) return;
+          if (message.bestmove && message.bestmove !== '(none)') applyEngineMove(message.bestmove, message.id);
+          else {
+            pendingRef.current = false;
+            runningRef.current = false;
+            setRunning(false);
+            setStatus(choice + ' returned no legal move. The match is over.');
+          }
+        } else if (message.type === 'error') {
+          setReady(false);
+          pendingRef.current = false;
+          runningRef.current = false;
+          setRunning(false);
+          setStatus((message.error || (choice + ' failed to load')) + '. Reset the match and retry.');
+        }
+      };
+      worker.onerror = () => {
+        setReady(false);
+        setStatus(choice + ' worker failed to start. Check your connection and refresh.');
+      };
+      worker.postMessage({ type: 'init', engine: choice });
+    };
+    setupExtra('white', whiteEngine);
+    setupExtra('black', blackEngine);
+    return () => {
+      extraWhiteRef.current?.terminate();
+      extraBlackRef.current?.terminate();
+      extraWhiteRef.current = null;
+      extraBlackRef.current = null;
+    };
+  }, [whiteEngine, blackEngine]);
+
+  useEffect(() => {
+    if (whiteEngine !== 'leela' && blackEngine !== 'leela') return;
+    if (!leelaRef.current || leelaInitStartedRef.current) return;
+    leelaInitStartedRef.current = true;
+    setLeelaStatus('Downloading small Leela network…');
+    leelaRef.current.postMessage({ type: 'init', modelUrl: LC0_MODEL_URL });
+  }, [whiteEngine, blackEngine]);
+
+  useEffect(() => {
+    if (!running || pendingRef.current) return;
+    if (game.isGameOver()) {
+      setRunning(false);
+      runningRef.current = false;
+      setStatus(game.isCheckmate() ? 'Checkmate.' : 'The match ended in a draw.');
+      return;
+    }
+    const side = game.turn() === 'w' ? whiteEngine : blackEngine;
+    if (side === 'leela') {
+      if (!leelaReady || leelaBusy) return;
+      pendingRef.current = true;
+      leelaBusyRef.current = true;
+      setLeelaBusy(true);
+      setLeelaProgress(0);
+      leelaRef.current?.postMessage({
+        type: 'mctsSearch',
+        requestId: matchIdRef.current,
+        fen,
+        history: fenHistoryRef.current,
+        nodeLimit: 18,
+        timeLimitMs: 3000,
+      });
+      setStatus((game.turn() === 'w' ? 'White' : 'Black') + ' · Leela is thinking with its neural network…');
+      return;
+    }
+    if (side === 'lozza') {
+      if (!lozzaReady) return;
+      pendingRef.current = true;
+      lozzaRef.current?.postMessage('position fen ' + fen);
+      lozzaRef.current?.postMessage('go movetime 1800');
+      setStatus((game.turn() === 'w' ? 'White' : 'Black') + ' · Lozza NNUE is thinking (up to 1.8 seconds)…');
+      return;
+    }
+    if (side === 'berserk' || side === 'plentychess' || side === 'stormphrax') {
+      const slotWorker = game.turn() === 'w' ? extraWhiteRef.current : extraBlackRef.current;
+      const slotReady = game.turn() === 'w' ? extraWhiteReady : extraBlackReady;
+      if (!slotReady || !slotWorker) return;
+      pendingRef.current = true;
+      slotWorker.postMessage({ type: 'command', command: 'position fen ' + fen });
+      slotWorker.postMessage({ type: 'command', command: 'go movetime 2200', id: matchIdRef.current });
+      const label = side === 'berserk' ? 'Berserk' : side === 'plentychess' ? 'PlentyChess' : 'Stormphrax';
+      setStatus((game.turn() === 'w' ? 'White' : 'Black') + ' · ' + label + ' is thinking (up to 2.2 seconds)…');
+      return;
+    }
+    if (side === 'stockfish') {
+      if (!stockfishReady) return;
+      pendingRef.current = true;
+      stockfishRef.current?.postMessage('position fen ' + fen);
+      stockfishRef.current?.postMessage('go movetime 5000');
+      setStatus((game.turn() === 'w' ? 'White' : 'Black') + ' · Stockfish 19 is thinking (up to 5 seconds)…');
+    } else {
+      if (!classicReady) return;
+      pendingRef.current = true;
+      classicRef.current?.postMessage({ type: 'search', id: matchIdRef.current, fen, depth: 3 });
+      setStatus((game.turn() === 'w' ? 'White' : 'Black') + ' · Arena Classic is thinking…');
+    }
+  }, [fen, running, whiteEngine, blackEngine, stockfishReady, classicReady, leelaReady, leelaBusy, lozzaReady, extraWhiteReady, extraBlackReady, game]);
+
+  function startMatch() {
+    if (leelaBusyRef.current) {
+      setStatus('Leela is finishing its current search. Start the next match in a moment.');
+      return;
+    }
+    stockfishRef.current?.postMessage('stop');
+    lozzaRef.current?.postMessage('stop');
+    extraWhiteRef.current?.postMessage({ type: 'command', command: 'stop' });
+    extraBlackRef.current?.postMessage({ type: 'command', command: 'stop' });
+    matchIdRef.current += 1;
+    pendingRef.current = false;
+    fenRef.current = START_FEN;
+    fenHistoryRef.current = [START_FEN];
+    setFen(START_FEN);
+    movesRef.current = [];
+    setMoves([]);
+    setPgnCopied(false);
+    runningRef.current = true;
+    setRunning(true);
+    setStatus('Match starting…');
+  }
+
+  function pauseMatch() {
+    stockfishRef.current?.postMessage('stop');
+    lozzaRef.current?.postMessage('stop');
+    extraWhiteRef.current?.postMessage({ type: 'command', command: 'stop' });
+    extraBlackRef.current?.postMessage({ type: 'command', command: 'stop' });
+    matchIdRef.current += 1;
+    pendingRef.current = false;
+    runningRef.current = false;
+    setRunning(false);
+    setStatus('Match paused.');
+  }
+
+  function resetMatch() {
+    stockfishRef.current?.postMessage('stop');
+    lozzaRef.current?.postMessage('stop');
+    extraWhiteRef.current?.postMessage({ type: 'command', command: 'stop' });
+    extraBlackRef.current?.postMessage({ type: 'command', command: 'stop' });
+    matchIdRef.current += 1;
+    pendingRef.current = false;
+    runningRef.current = false;
+    setRunning(false);
+    fenRef.current = START_FEN;
+    fenHistoryRef.current = [START_FEN];
+    setFen(START_FEN);
+    movesRef.current = [];
+    setMoves([]);
+    setPgnCopied(false);
+    setStatus('Board reset. Ready for a new match.');
+  }
+
+  async function copyPgn() {
+    const record = new Chess();
+    for (const san of movesRef.current) record.move(san);
+    record.header('Event', 'Engine Arena Match');
+    record.header('White', whiteName);
+    record.header('Black', blackName);
+    const result = game.isCheckmate() ? (game.turn() === 'w' ? '0-1' : '1-0') : game.isDraw() ? '1/2-1/2' : '*';
+    record.header('Result', result);
+    const pgn = record.pgn();
+    try {
+      await navigator.clipboard.writeText(pgn);
+      setPgnCopied(true);
+      setStatus('PGN copied to clipboard.');
+    } catch {
+      const field = document.createElement('textarea');
+      field.value = pgn;
+      field.setAttribute('readonly', '');
+      field.style.position = 'fixed';
+      field.style.opacity = '0';
+      document.body.appendChild(field);
+      field.select();
+      const copied = document.execCommand('copy');
+      field.remove();
+      if (copied) {
+        setPgnCopied(true);
+        setStatus('PGN copied to clipboard.');
+      } else {
+        setStatus('Clipboard access was blocked. Please copy the moves shown above.');
+      }
+    }
+  }
+
+  const board = game.board();
+  const engineLabel = (choice: EngineChoice) => choice === 'stockfish' ? 'Stockfish 19' : choice === 'classic' ? 'Arena Classic' : choice === 'leela' ? 'Leela (Tiny Gyal)' : choice === 'lozza' ? 'Lozza NNUE' : choice === 'berserk' ? 'Berserk 14' : choice === 'plentychess' ? 'PlentyChess 8.0' : 'Stormphrax 8.0';
+  const engineRatingLabel = (choice: EngineChoice) => choice === 'stockfish' ? '3650 Elo (est.)' : choice === 'classic' ? '1200 Elo (est.)' : choice === 'leela' ? '3000 Elo (est.)' : choice === 'lozza' ? '3140 Elo (est.)' : choice === 'berserk' ? '3627 Elo (est.)' : choice === 'plentychess' ? '3640 Elo (est.)' : '3634 Elo (est.)';
+  const whiteName = engineLabel(whiteEngine);
+  const blackName = engineLabel(blackEngine);
+  const selectedEnginesReady =
+    (whiteEngine !== 'stockfish' || stockfishReady) &&
+    (blackEngine !== 'stockfish' || stockfishReady) &&
+    (whiteEngine !== 'classic' || classicReady) &&
+    (blackEngine !== 'classic' || classicReady) &&
+    (whiteEngine !== 'leela' || leelaReady) &&
+    (blackEngine !== 'leela' || leelaReady) &&
+    (whiteEngine !== 'lozza' || lozzaReady) &&
+    (blackEngine !== 'lozza' || lozzaReady) &&
+    (!['berserk', 'plentychess', 'stormphrax'].includes(whiteEngine) || extraWhiteReady) &&
+    (!['berserk', 'plentychess', 'stormphrax'].includes(blackEngine) || extraBlackReady) &&
+    !leelaBusy;
+
+  return (
+    <section className="section">
+      <div className="eyebrow">ENGINE TOURNAMENTS</div>
+      <h2>Engine vs Engine</h2>
+      <p className="intro">Run a local head-to-head match. Both engines calculate on your device; no game server is needed.</p>
+      <p className="muted">All ratings are approximate computer-engine reference estimates, not FIDE ratings or measured ratings for this phone. Actual strength varies with hardware, search time and engine build; Arena Classic and Leela Tiny Gyal are especially rough estimates.</p>
+      <div className="arena-controls">
+        <label>White engine
+          <select value={whiteEngine} onChange={event => setWhiteEngine(event.target.value as EngineChoice)} disabled={running}>
+            <option value="stockfish">Stockfish 19 · 3650 Elo (est.)</option>
+            <option value="classic">Arena Classic · 1200 Elo (est.)</option>
+            <option value="leela">Leela Chess Zero · 3000 Elo (est.)</option>
+            <option value="lozza">Lozza NNUE · 3140 Elo (est.)</option>
+            <option value="berserk">Berserk 14 · 3627 Elo (est.)</option>
+            <option value="plentychess">PlentyChess 8.0 · 3640 Elo (est.)</option>
+            <option value="stormphrax">Stormphrax 8.0 · 3634 Elo (est.)</option>
+          </select>
+        </label>
+        <label>Black engine
+          <select value={blackEngine} onChange={event => setBlackEngine(event.target.value as EngineChoice)} disabled={running}>
+            <option value="stockfish">Stockfish 19 · 3650 Elo (est.)</option>
+            <option value="classic">Arena Classic · 1200 Elo (est.)</option>
+            <option value="leela">Leela Chess Zero · 3000 Elo (est.)</option>
+            <option value="lozza">Lozza NNUE · 3140 Elo (est.)</option>
+            <option value="berserk">Berserk 14 · 3627 Elo (est.)</option>
+            <option value="plentychess">PlentyChess 8.0 · 3640 Elo (est.)</option>
+            <option value="stormphrax">Stormphrax 8.0 · 3634 Elo (est.)</option>
+          </select>
+        </label>
+      </div>
+      <div className="match-card">
+        <div className="match-side"><div className="engine-icon large">♟</div><b>{whiteName} <span className="muted">({engineRatingLabel(whiteEngine)})</span></b><small>White</small></div>
+        <div className="versus">VS</div>
+        <div className="match-side"><div className="engine-icon large">♞</div><b>{blackName} <span className="muted">({engineRatingLabel(blackEngine)})</span></b><small>Black</small></div>
+      </div>
+      <div className="evaluation-panel arena-evaluation" aria-label="Stockfish evaluation">
+        <div className="evaluation-track"><div className="evaluation-black" /><div className="evaluation-white" style={{ width: (evaluationMate !== null ? (evaluationMate > 0 ? 100 : 0) : 100 / (1 + Math.exp(-evaluationCp / 400))) + '%' }} /></div>
+        <div className="evaluation-caption"><b>Stockfish evaluation</b><span>{hasStockfishEvaluation ? evaluationMate !== null ? (evaluationMate > 0 ? 'White' : 'Black') + ' mates in ' + Math.abs(evaluationMate) : (evaluationCp >= 0 ? '+' : '') + (evaluationCp / 100).toFixed(2) : 'Waiting for Stockfish to analyse'}</span></div>
+      </div>
+      <div className="arena-actions">
+        <button className="primary" onClick={startMatch} disabled={!selectedEnginesReady}>Start match</button>
+        <button className="secondary" onClick={pauseMatch} disabled={!running}>Pause</button>
+        <button className="secondary" onClick={resetMatch}>Reset board</button>
+        <button className="secondary" onClick={copyPgn} disabled={moves.length === 0}>{pgnCopied ? 'PGN copied ✓' : 'Copy PGN'}</button>
+      </div>
+      <div className="arena-layout">
+        <div className="board-wrap">
+          <div className="board" role="group" aria-label="Engine match chess board">
+            {board.map((row, rowIndex) => row.map((piece, colIndex) => {
+              const square = ('abcdefgh'[colIndex] + (8 - rowIndex)) as Square;
+              return <div key={square} aria-label={square} className={'square ' + ((rowIndex + colIndex) % 2 === 0 ? 'light' : 'dark')}>
+                {piece ? <span className={piece.color === 'w' ? 'piece-white' : 'piece-black'}>{glyphs[piece.color + piece.type]}</span> : ''}
+              </div>;
+            }))}
+          </div>
+          <div className="board-controls"><span>{game.isCheckmate() ? 'Checkmate' : game.isDraw() ? 'Draw' : game.turn() === 'w' ? 'White to move' : 'Black to move'}</span><span>{moves.length} plies</span></div>
+          <div className="move-list"><b>Match moves</b><div>{moves.length ? moves.map((move, index) => <span key={index}>{index % 2 === 0 ? Math.floor(index / 2) + 1 + '. ' : ''}{move} </span>) : 'No moves yet'}</div></div>
+        </div>
+        <aside className="engine-panel">
+          <div className="eyebrow">MATCH STATUS</div>
+          <div className="selected-engine"><div className="engine-icon large">♜</div><div><h3>Local engine arena</h3><span className={'status ' + (running ? 'ready' : 'planned')}>{running ? '● Running' : '○ Standby'}</span></div></div>
+          <p>{status}</p>
+          <div className="notice">Stockfish 19: {stockfishReady ? 'Ready' : 'Loading'}<br />Arena Classic: {classicReady ? 'Ready' : 'Loading'}<br />Leela: {leelaStatus} ({leelaProgress}%)<br />Lozza NNUE: {lozzaReady ? 'Ready' : 'Loading'}<br />Berserk / PlentyChess / Stormphrax: {extraWhiteReady || extraBlackReady ? 'Ready when selected' : 'Load on selection'}</div>
+          <small className="muted">Stockfish 19 uses up to 5 seconds per move. Leela uses its compact Tiny Gyal network with a 3-second budget. Lozza NNUE uses a lightweight 1.8-second browser-worker search. Arena Classic remains a simple comparison engine.</small>
+        </aside>
+      </div>
+    </section>
+  );
+}
