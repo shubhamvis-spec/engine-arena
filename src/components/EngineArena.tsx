@@ -30,6 +30,9 @@ export default function EngineArena() {
   const [evaluationMate, setEvaluationMate] = useState<number | null>(null);
   const [hasStockfishEvaluation, setHasStockfishEvaluation] = useState(false);
   const [pgnCopied, setPgnCopied] = useState(false);
+  const [commentary, setCommentary] = useState<Array<{ id: number; side: 'White' | 'Black'; move: string; mood: string; emoji: string; message: string }>>([]);
+  const evaluationCpRef = useRef(0);
+  const commentaryIdRef = useRef(0);
   const stockfishRef = useRef<Worker | null>(null);
   const classicRef = useRef<Worker | null>(null);
   const leelaRef = useRef<Worker | null>(null);
@@ -52,6 +55,67 @@ export default function EngineArena() {
     return current;
   }, [fen]);
 
+  function createMoveComment(current: Chess, played: ReturnType<Chess['move']>, side: 'White' | 'Black') {
+    const score = evaluationCpRef.current;
+    const sideScore = side === 'White' ? score : -score;
+    let mood = 'Focused';
+    let emoji = '🧠';
+    if (sideScore > 220) { mood = 'Confident'; emoji = '😎'; }
+    else if (sideScore < -220) { mood = 'Under pressure'; emoji = '😰'; }
+    else if (sideScore > 80) { mood = 'Optimistic'; emoji = '🙂'; }
+    else if (sideScore < -80) { mood = 'Nervous'; emoji = '😟'; }
+
+    const pieceNames: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+    const piece = pieceNames[played.piece] || 'piece';
+    const square = played.to.toUpperCase();
+    let message = '';
+
+    if (played.promotion) {
+      message = `I promote my pawn to a ${pieceNames[played.promotion] || 'queen'} on ${square} — turning the passer into a major threat.`;
+      emoji = '🚀';
+      mood = 'Excited';
+    } else if (played.san.includes('+') || played.san.includes('#')) {
+      message = played.san.includes('#')
+        ? `Checkmate! That finishes the game — no escape now.`
+        : `Check! I'm forcing the king to respond, which can disrupt the opponent's coordination.`;
+      emoji = played.san.includes('#') ? '🏆' : '🔥';
+      mood = played.san.includes('#') ? 'Victorious' : 'Aggressive';
+    } else if (played.flags.includes('k') || played.flags.includes('q')) {
+      message = `I castle to tuck my king away and connect my rooks. Safety first, then the attack.`;
+      emoji = '🛡️';
+      mood = 'Calm';
+    } else if (played.captured) {
+      const captured = pieceNames[played.captured] || 'piece';
+      message = `I take the ${captured} on ${square}. Removing that piece changes the balance and may open lines for my attack.`;
+      emoji = '⚔️';
+      mood = 'Fierce';
+    } else {
+      let attackers: string[] = [];
+      let defenders: string[] = [];
+      try {
+        attackers = current.attackers(played.to, current.turn());
+        defenders = current.attackers(played.to, played.color);
+      } catch { /* Keep the general positional explanation if attack data is unavailable. */ }
+      if (attackers.length > defenders.length && played.piece !== 'p' && played.piece !== 'k') {
+        message = `I'm offering my ${piece} on ${square} under attack. If the opponent takes it, I may have a tactical follow-up — the idea is to trade material for activity.`;
+        emoji = sideScore < -220 ? '😬' : '🔥';
+        mood = sideScore < -220 ? 'Risky' : 'Sacrificial';
+      } else if (played.piece === 'p') {
+        message = `I advance the pawn to ${square}, gaining space and challenging the opponent's control of the board.`;
+      } else {
+        message = `I improve my ${piece} to ${square}, aiming for a more active square and better coordination with my other pieces.`;
+      }
+    }
+
+    if (sideScore < -450 && !played.san.includes('#')) {
+      message += ' This position is getting dangerous for me — I need accurate moves to find a way back.';
+      if (emoji === '🧠' || emoji === '🙂') { emoji = '😨'; mood = 'Alarmed'; }
+    } else if (sideScore > 450 && !played.san.includes('#')) {
+      message += ' I like my position; now I need to convert the advantage carefully.';
+    }
+    return { mood, emoji, message };
+  }
+
   function applyEngineMove(uci: string, matchId: number) {
     if (!runningRef.current || matchId !== matchIdRef.current) return;
     const current = new Chess(fenRef.current);
@@ -61,6 +125,10 @@ export default function EngineArena() {
         to: uci.slice(2, 4) as Square,
         promotion: uci[4] || 'q',
       });
+      const side: 'White' | 'Black' = played.color === 'w' ? 'White' : 'Black';
+      const insight = createMoveComment(current, played, side);
+      const entry = { id: ++commentaryIdRef.current, side, move: played.san, ...insight };
+      setCommentary(previous => [...previous.slice(-11), entry]);
       const nextFen = current.fen();
       fenHistoryRef.current = [...fenHistoryRef.current, nextFen];
       fenRef.current = nextFen;
@@ -106,7 +174,7 @@ export default function EngineArena() {
         const cp = line.match(/\bscore cp (-?\d+)/)?.[1];
         const mate = line.match(/\bscore mate (-?\d+)/)?.[1];
         const perspective = fenRef.current.split(' ')[1] === 'b' ? -1 : 1;
-        if (cp) setEvaluationCp(Number(cp) * perspective);
+        if (cp) { evaluationCpRef.current = Number(cp) * perspective; setEvaluationCp(Number(cp) * perspective); }
         if (mate) setEvaluationMate(Number(mate) * perspective);
         else if (cp) setEvaluationMate(null);
         if (cp || mate) setHasStockfishEvaluation(true);
@@ -367,6 +435,7 @@ export default function EngineArena() {
     movesRef.current = [];
     setMoves([]);
     setPgnCopied(false);
+    setCommentary([]);
     runningRef.current = true;
     setRunning(true);
     setStatus('Match starting…');
@@ -413,6 +482,7 @@ export default function EngineArena() {
     movesRef.current = [];
     setMoves([]);
     setPgnCopied(false);
+    setCommentary([]);
     setStatus('Board reset. Ready for a new match.');
   }
 
@@ -526,6 +596,15 @@ export default function EngineArena() {
           <div className="move-list"><b>Match moves</b><div>{moves.length ? moves.map((move, index) => <span key={index}>{index % 2 === 0 ? Math.floor(index / 2) + 1 + '. ' : ''}{move} </span>) : 'No moves yet'}</div></div>
         </div>
         <aside className="engine-panel">
+          <div className="eyebrow">ENGINE CHAT</div>
+          <div className="engine-chat" aria-live="polite">
+            {commentary.length === 0 ? <div className="engine-chat-empty">The engines are quiet for now. Start a match and their move-by-move thoughts will appear here.</div> : commentary.slice().reverse().map(entry => (
+              <div className={`engine-chat-message ${entry.side.toLowerCase()}`} key={entry.id}>
+                <div className="engine-chat-heading"><b>{entry.side} · {entry.move}</b><span>{entry.emoji} {entry.mood}</span></div>
+                <p>{entry.message}</p>
+              </div>
+            ))}
+          </div>
           <div className="eyebrow">MATCH STATUS</div>
           <div className="selected-engine"><div className="engine-icon large">♜</div><div><h3>Local engine arena</h3><span className={'status ' + (running ? 'ready' : 'planned')}>{running ? '● Running' : '○ Standby'}</span></div></div>
           <p>{status}</p>
