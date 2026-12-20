@@ -6,7 +6,7 @@ let outputNames: string[] = [];
 
 export async function initModel(modelData: ArrayBuffer): Promise<void> {
   // Configure ONNX Runtime
-  ort.env.wasm.wasmPaths = '/engine/ort/';
+  ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.1/dist/';
   ort.env.wasm.numThreads = 1; // Keep memory use predictable on mobile devices
 
   // Try WebGPU first, fallback to WASM
