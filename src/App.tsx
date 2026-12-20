@@ -67,6 +67,7 @@ function App() {
   const pendingCommentaryRef = useRef<{ id: number; beforeFen: string; afterFen: string; move: string; side: 'White' | 'Black' } | null>(null);
   const commentaryQueueRef = useRef<Array<{ id: number; beforeFen: string; afterFen: string; move: string; side: 'White' | 'Black' }>>([]);
   const commentaryReadRef = useRef<DeepEngineRead>({ depth: 0, scoreCp: null, mate: null, pv: [] });
+  const hintReadRef = useRef<DeepEngineRead>({ depth: 0, scoreCp: null, mate: null, pv: [] });
   const lozzaWorkerRef = useRef<Worker | null>(null);
   const pendingRef = useRef<{ kind: 'play' | 'analysis' | 'hint'; fen: string; engine?: 'stockfish' | 'lozza' } | null>(null);
   const coachQuestionPendingRef = useRef(false);
@@ -146,6 +147,7 @@ function App() {
           if (cp) { playEvaluationRef.current = Number(cp) * perspective; setEvaluationCp(Number(cp) * perspective); }
           if (mate) setEvaluationMate(Number(mate) * perspective);
           else setEvaluationMate(null);
+          if (pending.kind === 'hint') hintReadRef.current = { depth: Number(depth || 0), scoreCp: cp ? Number(cp) * perspective : hintReadRef.current.scoreCp, mate: mate ? Number(mate) * perspective : hintReadRef.current.mate, pv: [] };
         }
         if (depth && pendingRef.current?.kind === 'analysis') {
           updateAnalysisResult('Depth ' + depth + ' · ' + (mate ? 'Mate in ' + mate : cp ? (Number(cp) / 100).toFixed(2) + ' pawns' : 'evaluating…'));
@@ -163,7 +165,7 @@ function App() {
             const position = new Chess(pending.fen);
             try {
               const played = position.move({ from: moveText.slice(0, 2) as Square, to: moveText.slice(2, 4) as Square, promotion: moveText[4] || 'q' });
-              const insight = explainPosition(pending.fen, position.fen(), played.san, position.turn() === 'b' ? 'White' : 'Black', { depth: 0, scoreCp: null, mate: null, pv: [] });
+              const insight = explainPosition(pending.fen, position.fen(), played.san, position.turn() === 'b' ? 'White' : 'Black', hintReadRef.current);
               setCoachHint({ move: played.san, message: insight.message });
               if (coachQuestionPendingRef.current) {
                 const reply = 'Stockfish’s top choice is ' + played.san + '. ' + insight.message;
@@ -364,6 +366,7 @@ function App() {
     if (game.turn() !== 'w') { coachQuestionPendingRef.current = false; setNotice('Wait until it is your turn to request a coach hint.'); return; }
     setCoachHint(null);
     setCoachBusy(true);
+    hintReadRef.current = { depth: 0, scoreCp: null, mate: null, pv: [] };
     pendingRef.current = { kind: 'hint', fen: game.fen() };
     workerRef.current?.postMessage('position fen ' + game.fen());
     workerRef.current?.postMessage('go movetime 2200');
