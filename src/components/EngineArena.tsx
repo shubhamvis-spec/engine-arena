@@ -91,7 +91,7 @@ export default function EngineArena() {
   }
 
   useEffect(() => {
-    const worker = new Worker('./engine/stockfish-19-lite-single.js');
+    const worker = new Worker(new URL('./engine/stockfish-19-lite-single.js', document.baseURI));
     stockfishRef.current = worker;
     worker.onmessage = event => {
       const line = String(event.data ?? '').trim();
@@ -122,7 +122,10 @@ export default function EngineArena() {
         }
       }
     };
-    worker.onerror = () => setStatus('Stockfish could not start. Refresh and try again.');
+    worker.onerror = event => {
+      setStockfishReady(false);
+      setStatus('Stockfish could not start: ' + (event.message || 'the worker or its WASM file failed to load') + '. Refresh and try again.');
+    };
     worker.postMessage('uci');
 
     const classic = new Worker(new URL('../arena-engine.worker.ts', import.meta.url), { type: 'module' });
