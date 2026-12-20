@@ -372,6 +372,20 @@ export default function EngineArena() {
     setStatus('Match starting…');
   }
 
+  function resumeMatch() {
+    if (game.isGameOver()) {
+      setStatus('This match is over. Use Start match to begin a new game.');
+      return;
+    }
+    if (leelaBusyRef.current) {
+      setStatus('Leela is finishing its previous search. Press Play again in a moment.');
+      return;
+    }
+    runningRef.current = true;
+    setRunning(true);
+    setStatus('Match resumed.');
+  }
+
   function pauseMatch() {
     stockfishRef.current?.postMessage('stop');
     lozzaRef.current?.postMessage('stop');
@@ -493,6 +507,7 @@ export default function EngineArena() {
       </div>
       <div className="arena-actions">
         <button className="primary" onClick={startMatch} disabled={!selectedEnginesReady}>Start match</button>
+        <button className="secondary" onClick={resumeMatch} disabled={running || game.isGameOver() || !selectedEnginesReady}>▶ Play</button>
         <button className="secondary" onClick={pauseMatch} disabled={!running}>Pause</button>
         <button className="secondary" onClick={resetMatch}>Reset board</button>
         <button className="secondary" onClick={copyPgn} disabled={moves.length === 0}>{pgnCopied ? 'PGN copied ✓' : 'Copy PGN'}</button>
