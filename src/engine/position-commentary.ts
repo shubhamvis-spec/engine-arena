@@ -19,7 +19,12 @@ function passedPawn(game: Chess, square: Square, color: 'w' | 'b') {
 export function explainPosition(beforeFen: string, afterFen: string, moveSan: string, side: 'White' | 'Black', read: DeepEngineRead) {
   const before = new Chess(beforeFen);
   const after = new Chess(afterFen);
-  const last = after.history({ verbose: true }).at(-1);
+  const afterPositionKey = afterFen.split(' ').slice(0, 4).join(' ');
+  const last = before.moves({ verbose: true }).find(candidate => {
+    const probe = new Chess(beforeFen);
+    probe.move(candidate);
+    return probe.fen().split(' ').slice(0, 4).join(' ') === afterPositionKey;
+  });
   const mover = side === 'White' ? 'w' : 'b';
   const opponent = mover === 'w' ? 'b' : 'w';
   const parts: string[] = [];
