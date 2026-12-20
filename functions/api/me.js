@@ -1,4 +1,4 @@
-import { json, cookie, getCookie, sha256, currentUser, publicUser } from '../_lib/auth.js';
+import { json, currentUser, publicUser } from '../_lib/auth.js';
 export async function onRequestGet({request,env}) {
  const row=await currentUser(request,env);
  return row?json({user:publicUser(row)}):json({user:null},401);
