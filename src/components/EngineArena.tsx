@@ -584,6 +584,7 @@ export default function EngineArena() {
       </div>
       <div className="arena-layout">
         <div className="board-wrap">
+          <div className="engine-chat-lane black"><div className="engine-chat-lane-title">♟ BLACK · {blackEngine.toUpperCase()}</div><div className="engine-chat-lane-body">{[...commentary].reverse().find(entry => entry.side === 'Black') ? (() => { const entry = [...commentary].reverse().find(item => item.side === 'Black')!; return <><b>{entry.move} · {entry.emoji} {entry.mood}</b><p>{entry.message}</p></>; })() : <span>Black's thoughts will appear here.</span>}</div></div>
           <div className="board" role="group" aria-label="Engine match chess board">
             {board.map((row, rowIndex) => row.map((piece, colIndex) => {
               const square = ('abcdefgh'[colIndex] + (8 - rowIndex)) as Square;
@@ -593,18 +594,10 @@ export default function EngineArena() {
             }))}
           </div>
           <div className="board-controls"><span>{game.isCheckmate() ? 'Checkmate' : game.isDraw() ? 'Draw' : game.turn() === 'w' ? 'White to move' : 'Black to move'}</span><span>{moves.length} plies</span></div>
+          <div className="engine-chat-lane white"><div className="engine-chat-lane-title">♙ WHITE · {whiteEngine.toUpperCase()}</div><div className="engine-chat-lane-body">{[...commentary].reverse().find(entry => entry.side === 'White') ? (() => { const entry = [...commentary].reverse().find(item => item.side === 'White')!; return <><b>{entry.move} · {entry.emoji} {entry.mood}</b><p>{entry.message}</p></>; })() : <span>White's thoughts will appear here.</span>}</div></div>
           <div className="move-list"><b>Match moves</b><div>{moves.length ? moves.map((move, index) => <span key={index}>{index % 2 === 0 ? Math.floor(index / 2) + 1 + '. ' : ''}{move} </span>) : 'No moves yet'}</div></div>
         </div>
         <aside className="engine-panel">
-          <div className="eyebrow">ENGINE CHAT</div>
-          <div className="engine-chat" aria-live="polite">
-            {commentary.length === 0 ? <div className="engine-chat-empty">The engines are quiet for now. Start a match and their move-by-move thoughts will appear here.</div> : commentary.slice().reverse().map(entry => (
-              <div className={`engine-chat-message ${entry.side.toLowerCase()}`} key={entry.id}>
-                <div className="engine-chat-heading"><b>{entry.side} · {entry.move}</b><span>{entry.emoji} {entry.mood}</span></div>
-                <p>{entry.message}</p>
-              </div>
-            ))}
-          </div>
           <div className="eyebrow">MATCH STATUS</div>
           <div className="selected-engine"><div className="engine-icon large">♜</div><div><h3>Local engine arena</h3><span className={'status ' + (running ? 'ready' : 'planned')}>{running ? '● Running' : '○ Standby'}</span></div></div>
           <p>{status}</p>
