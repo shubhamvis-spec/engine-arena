@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, BookOpen, Cpu, Download, Play, Search, Swords, Trophy } from 'lucide-react';
 import { Chess, type Square } from 'chess.js';
 import EngineArena from './components/EngineArena';
+import { explainPosition, type DeepEngineRead } from './engine/position-commentary';
 
 type Tab = 'Library' | 'Play' | 'Analysis' | 'Engine Arena';
 type EngineStatus = 'loading' | 'ready' | 'error';
@@ -56,6 +57,10 @@ function App() {
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [installed, setInstalled] = useState(false);
   const workerRef = useRef<Worker | null>(null);
+  const commentaryWorkerRef = useRef<Worker | null>(null);
+  const commentaryReadyRef = useRef(false);
+  const pendingCommentaryRef = useRef<{ id: number; beforeFen: string; afterFen: string; move: string; side: 'White' | 'Black' } | null>(null);
+  const commentaryReadRef = useRef<DeepEngineRead>({ depth: 0, scoreCp: null, mate: null, pv: [] });
   const lozzaWorkerRef = useRef<Worker | null>(null);
   const pendingRef = useRef<{ kind: 'play' | 'analysis'; fen: string; engine?: 'stockfish' | 'lozza' } | null>(null);
   const lastEngineFenRef = useRef('');
@@ -78,6 +83,37 @@ function App() {
   const filteredEngines = engineNames.filter(engine =>
     (engine.name + engine.maker + engine.style).toLowerCase().includes(query.toLowerCase())
   );
+
+  useEffect(() => {
+    const worker = new Worker(new URL('./engine/stockfish-19-lite-single.js', document.baseURI));
+    commentaryWorkerRef.current = worker;
+    worker.onmessage = event => {
+      const line = String(event.data ?? '').trim();
+      if (line === 'uciok') { worker.postMessage('setoption name Hash value 64'); worker.postMessage('isready'); }
+      else if (line === 'readyok') { commentaryReadyRef.current = true; startCommentarySearch(); }
+      else if (line.startsWith('info ')) {
+        const depth = Number(line.match(/\\bdepth (\\d+)/)?.[1] || 0);
+        const cp = line.match(/\\bscore cp (-?\\d+)/)?.[1];
+        const mate = line.match(/\\bscore mate (-?\\d+)/)?.[1];
+        const pv = line.match(/\\bpv (.+)$/)?.[1]?.split(/\\s+/) || [];
+        const turn = pendingCommentaryRef.current?.afterFen.split(' ')[1];
+        commentaryReadRef.current = {
+          depth,
+          scoreCp: cp ? Number(cp) * (turn === 'b' ? -1 : 1) : commentaryReadRef.current.scoreCp,
+          mate: mate ? Number(mate) * (turn === 'b' ? -1 : 1) : commentaryReadRef.current.mate,
+          pv: pv.length ? pv : commentaryReadRef.current.pv,
+        };
+      } else if (line.startsWith('bestmove ')) {
+        const pending = pendingCommentaryRef.current;
+        if (!pending) return;
+        pendingCommentaryRef.current = null;
+        const insight = explainPosition(pending.beforeFen, pending.afterFen, pending.move, pending.side, commentaryReadRef.current);
+        setPlayCommentary(previous => previous.map(entry => entry.id === pending.id ? { ...entry, ...insight } : entry));
+      }
+    };
+    worker.postMessage('uci');
+    return () => { worker.postMessage('quit'); worker.terminate(); commentaryWorkerRef.current = null; };
+  }, []);
 
   useEffect(() => {
     const worker = new Worker(new URL('./engine/stockfish-19-lite-single.js', document.baseURI));
@@ -121,8 +157,7 @@ function App() {
               to: moveText.slice(2, 4) as Square,
               promotion: moveText[4] || 'q',
             });
-            const insight = describePlayMove(new Chess(pending.fen), next, played, 'Black');
-            addPlayComment('Black', played.san, insight);
+            queueDeepCommentary(pending.fen, next.fen(), played.san, 'Black');
             const history = next.history();
             const lastMoveSan = history[history.length - 1];
             if (lastMoveSan) {
@@ -169,8 +204,7 @@ function App() {
           const next = new Chess(pending.fen);
           try {
             const played = next.move({ from: moveText.slice(0, 2) as Square, to: moveText.slice(2, 4) as Square, promotion: moveText[4] || 'q' });
-            const insight = describePlayMove(new Chess(pending.fen), next, played, 'Black');
-            addPlayComment('Black', played.san, insight);
+            queueDeepCommentary(pending.fen, next.fen(), played.san, 'Black');
             const history = next.history();
             const lastMoveSan = history[history.length - 1];
             if (lastMoveSan) {
@@ -230,34 +264,21 @@ function App() {
     };
   }, []);
 
-  function describePlayMove(before: Chess, after: Chess, played: ReturnType<Chess['move']>, side: 'White' | 'Black') {
-    const score = playEvaluationRef.current;
-    const sideScore = side === 'White' ? score : -score;
-    const pieceNames: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
-    const piece = pieceNames[played.piece] || 'piece';
-    const square = played.to.toUpperCase();
-    let mood = 'Focused', emoji = '🧠', message = '';
-    if (played.san.includes('#')) { mood = 'Victorious'; emoji = '🏆'; message = "Checkmate. That's the finish — game over."; }
-    else if (played.san.includes('+')) { mood = 'Aggressive'; emoji = '🔥'; message = "Check! The king has to respond, so I am asking a direct question."; }
-    else if (played.flags.includes('k') || played.flags.includes('q')) { mood = 'Composed'; emoji = '🛡️'; message = "Castling gets my king safer and brings the rook into the game."; }
-    else if (played.captured) { mood = 'Fierce'; emoji = '⚔️'; message = `I take the ${pieceNames[played.captured] || 'piece'} on ${square}. That exchange changes the material and the available lines.`; }
-    else if (played.piece === 'p') { message = `I push the pawn to ${square}, claiming space and challenging the opponent's control of the centre.`; }
-    else { message = `I develop my ${piece} to ${square}, improving its activity and coordinating it with the rest of my pieces.`; }
-    if (sideScore > 450 && side === 'Black') {
-      mood = 'Savage'; emoji = '😈';
-      message += ' You are running out of comfortable squares. I am tightening the grip — one accurate move at a time.';
-    } else if (sideScore < -300) {
-      mood = side === 'Black' ? 'Nervous' : 'Under pressure'; emoji = '😰';
-      message += ' This position is getting uncomfortable. I need to stay precise and find a way back.';
-    } else if (sideScore > 250 && side === 'Black' && !played.san.includes('#')) {
-      mood = 'Confident'; emoji = '😎';
-      message += ' I like what I see. Now I just need to convert this advantage.';
-    }
-    return { mood, emoji, message };
+  function startCommentarySearch() {
+    const pending = pendingCommentaryRef.current;
+    const worker = commentaryWorkerRef.current;
+    if (!pending || !worker || !commentaryReadyRef.current) return;
+    commentaryReadRef.current = { depth: 0, scoreCp: null, mate: null, pv: [] };
+    worker.postMessage('stop');
+    worker.postMessage('position fen ' + pending.afterFen);
+    worker.postMessage('go movetime 1400');
   }
 
-  function addPlayComment(side: 'White' | 'Black', move: string, insight: { mood: string; emoji: string; message: string }) {
-    setPlayCommentary(previous => [...previous.slice(-15), { id: ++playCommentaryIdRef.current, side, move, ...insight }]);
+  function queueDeepCommentary(beforeFen: string, afterFen: string, move: string, side: 'White' | 'Black') {
+    const id = ++playCommentaryIdRef.current;
+    setPlayCommentary(previous => [...previous.slice(-15), { id, side, move, mood: 'Analysing', emoji: '🔎', message: 'Stockfish is analysing the resulting position, candidate continuations and evaluation…' }]);
+    pendingCommentaryRef.current = { id, beforeFen, afterFen, move, side };
+    startCommentarySearch();
   }
 
   function startNewGame() {
@@ -283,7 +304,7 @@ function App() {
         const next = new Chess(fen);
         const move = next.move({ from: selectedSquare, to: square, promotion: 'q' });
         if (move) {
-          addPlayComment('White', move.san, describePlayMove(new Chess(fen), next, move, 'White'));
+          queueDeepCommentary(fen, next.fen(), move.san, 'White');
           workerRef.current?.postMessage('stop');
           lozzaWorkerRef.current?.postMessage('stop');
           pendingRef.current = null;
