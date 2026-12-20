@@ -118,7 +118,7 @@ export default function EngineArena() {
   }
 
   useEffect(() => {
-    const worker = new Worker(new URL('../engine/stockfish-19-lite-single.js', import.meta.url));
+    const worker = new Worker(new URL('./engine/stockfish-19-lite-single.js', document.baseURI));
     commentaryWorkerRef.current = worker;
     worker.onmessage = event => {
       const line = String(event.data ?? '').trim();
