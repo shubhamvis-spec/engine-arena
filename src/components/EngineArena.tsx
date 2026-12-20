@@ -78,7 +78,7 @@ export default function EngineArena() {
         setStatus('The match ended in a draw.');
       } else {
         const nextEngine = current.turn() === 'w' ? whiteEngine : blackEngine;
-        const nextName = nextEngine === 'leela' ? 'Leela (Tiny Gyal)' : nextEngine === 'stockfish' ? 'Stockfish 19' : nextEngine === 'lozza' ? 'Lozza NNUE' : 'Arena Classic';
+        const nextName = nextEngine === 'leela' ? 'Leela (Tiny Gyal)' : nextEngine === 'stockfish' ? 'Stockfish 19 Lite' : nextEngine === 'lozza' ? 'Lozza NNUE' : 'Arena Classic';
         setStatus((current.turn() === 'w' ? 'White' : 'Black') + ' to move · ' + nextName + ' is thinking…');
       }
     } catch {
@@ -91,7 +91,7 @@ export default function EngineArena() {
   }
 
   useEffect(() => {
-    const worker = new Worker('./engine/stockfish-19-single.js');
+    const worker = new Worker('./engine/stockfish-19-lite-single.js');
     stockfishRef.current = worker;
     worker.onmessage = event => {
       const line = String(event.data ?? '').trim();
@@ -338,7 +338,7 @@ export default function EngineArena() {
       pendingRef.current = true;
       stockfishRef.current?.postMessage('position fen ' + fen);
       stockfishRef.current?.postMessage('go movetime 5000');
-      setStatus((game.turn() === 'w' ? 'White' : 'Black') + ' · Stockfish 19 is thinking (up to 5 seconds)…');
+      setStatus((game.turn() === 'w' ? 'White' : 'Black') + ' · Stockfish 19 Lite is thinking (up to 5 seconds)…');
     } else {
       if (!classicReady) return;
       pendingRef.current = true;
@@ -432,7 +432,7 @@ export default function EngineArena() {
   }
 
   const board = game.board();
-  const engineLabel = (choice: EngineChoice) => choice === 'stockfish' ? 'Stockfish 19' : choice === 'classic' ? 'Arena Classic' : choice === 'leela' ? 'Leela (Tiny Gyal)' : choice === 'lozza' ? 'Lozza NNUE' : choice === 'berserk' ? 'Berserk 14' : choice === 'plentychess' ? 'PlentyChess 8.0' : 'Stormphrax 8.0';
+  const engineLabel = (choice: EngineChoice) => choice === 'stockfish' ? 'Stockfish 19 Lite' : choice === 'classic' ? 'Arena Classic' : choice === 'leela' ? 'Leela (Tiny Gyal)' : choice === 'lozza' ? 'Lozza NNUE' : choice === 'berserk' ? 'Berserk 14' : choice === 'plentychess' ? 'PlentyChess 8.0' : 'Stormphrax 8.0';
   const engineRatingLabel = (choice: EngineChoice) => choice === 'stockfish' ? '3650 Elo (est.)' : choice === 'classic' ? '1200 Elo (est.)' : choice === 'leela' ? '3000 Elo (est.)' : choice === 'lozza' ? '3140 Elo (est.)' : choice === 'berserk' ? '3627 Elo (est.)' : choice === 'plentychess' ? '3640 Elo (est.)' : '3634 Elo (est.)';
   const whiteName = engineLabel(whiteEngine);
   const blackName = engineLabel(blackEngine);
@@ -458,7 +458,7 @@ export default function EngineArena() {
       <div className="arena-controls">
         <label>White engine
           <select value={whiteEngine} onChange={event => setWhiteEngine(event.target.value as EngineChoice)} disabled={running}>
-            <option value="stockfish">Stockfish 19 · 3650 Elo (est.)</option>
+            <option value="stockfish">Stockfish 19 Lite · 3650 Elo (est.)</option>
             <option value="classic">Arena Classic · 1200 Elo (est.)</option>
             <option value="leela">Leela Chess Zero · 3000 Elo (est.)</option>
             <option value="lozza">Lozza NNUE · 3140 Elo (est.)</option>
@@ -469,7 +469,7 @@ export default function EngineArena() {
         </label>
         <label>Black engine
           <select value={blackEngine} onChange={event => setBlackEngine(event.target.value as EngineChoice)} disabled={running}>
-            <option value="stockfish">Stockfish 19 · 3650 Elo (est.)</option>
+            <option value="stockfish">Stockfish 19 Lite · 3650 Elo (est.)</option>
             <option value="classic">Arena Classic · 1200 Elo (est.)</option>
             <option value="leela">Leela Chess Zero · 3000 Elo (est.)</option>
             <option value="lozza">Lozza NNUE · 3140 Elo (est.)</option>
@@ -511,8 +511,8 @@ export default function EngineArena() {
           <div className="eyebrow">MATCH STATUS</div>
           <div className="selected-engine"><div className="engine-icon large">♜</div><div><h3>Local engine arena</h3><span className={'status ' + (running ? 'ready' : 'planned')}>{running ? '● Running' : '○ Standby'}</span></div></div>
           <p>{status}</p>
-          <div className="notice">Stockfish 19: {stockfishReady ? 'Ready' : 'Loading'}<br />Arena Classic: {classicReady ? 'Ready' : 'Loading'}<br />Leela: {leelaStatus} ({leelaProgress}%)<br />Lozza NNUE: {lozzaReady ? 'Ready' : 'Loading'}<br />Berserk / PlentyChess / Stormphrax: {extraWhiteReady || extraBlackReady ? 'Ready when selected' : 'Load on selection'}</div>
-          <small className="muted">Stockfish 19 uses up to 5 seconds per move. Leela uses its compact Tiny Gyal network with a 3-second budget. Lozza NNUE uses a lightweight 1.8-second browser-worker search. Arena Classic remains a simple comparison engine.</small>
+          <div className="notice">Stockfish 19 Lite: {stockfishReady ? 'Ready' : 'Loading'}<br />Arena Classic: {classicReady ? 'Ready' : 'Loading'}<br />Leela: {leelaStatus} ({leelaProgress}%)<br />Lozza NNUE: {lozzaReady ? 'Ready' : 'Loading'}<br />Berserk / PlentyChess / Stormphrax: {extraWhiteReady || extraBlackReady ? 'Ready when selected' : 'Load on selection'}</div>
+          <small className="muted">Stockfish 19 Lite uses up to 5 seconds per move. Leela uses its compact Tiny Gyal network with a 3-second budget. Lozza NNUE uses a lightweight 1.8-second browser-worker search. Arena Classic remains a simple comparison engine.</small>
         </aside>
       </div>
     </section>
