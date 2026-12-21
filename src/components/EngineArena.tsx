@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
 import { explainPosition, type DeepEngineRead } from '../engine/position-commentary';
+import { pickOpeningMove } from '../engine/opening-book';
 
 type EngineChoice = 'stockfish' | 'classic' | 'leela' | 'lozza' | 'berserk' | 'plentychess' | 'stormphrax';
 const LC0_MODEL_URL = 'https://pub-0cf3a9ac59314aa1ac3e67a690fc3db5.r2.dev/tiny-gyal.onnx.bin';
@@ -360,6 +361,14 @@ export default function EngineArena() {
       runningRef.current = false;
       setStatus(game.isCheckmate() ? 'Checkmate.' : 'The match ended in a draw.');
       return;
+    }
+    if (game.history().length <= 3) {
+      const openingMove = pickOpeningMove(game);
+      if (openingMove) {
+        applyEngineMove(openingMove, matchIdRef.current);
+        setStatus('Opening variety: both engines are exploring a different opening.');
+        return;
+      }
     }
     const side = game.turn() === 'w' ? whiteEngine : blackEngine;
     if (side === 'leela') {
