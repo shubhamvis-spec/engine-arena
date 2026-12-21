@@ -4,6 +4,9 @@ import { explainPosition, type DeepEngineRead } from '../engine/position-comment
 import { pickOpeningMove } from '../engine/opening-book';
 
 type EngineChoice = 'stockfish' | 'classic' | 'leela' | 'lozza' | 'berserk' | 'plentychess' | 'stormphrax';
+type MoveGrade = 'Brilliant' | 'Best' | 'Great' | 'Excellent' | 'Good' | 'Inaccuracy' | 'Mistake' | 'Blunder';
+type MoveStrength = { index: number; from: Square; to: Square; color: 'w' | 'b'; san: string; grade: MoveGrade; symbol: string; loss: number };
+type StrengthJob = { index: number; beforeFen: string; afterFen: string; from: Square; to: Square; color: 'w' | 'b'; san: string };
 const LC0_MODEL_URL = 'https://pub-0cf3a9ac59314aa1ac3e67a690fc3db5.r2.dev/tiny-gyal.onnx.bin';
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const glyphs: Record<string, string> = {
@@ -32,6 +35,10 @@ export default function EngineArena() {
   const [evaluationMate, setEvaluationMate] = useState<number | null>(null);
   const [hasStockfishEvaluation, setHasStockfishEvaluation] = useState(false);
   const [pgnCopied, setPgnCopied] = useState(false);
+  const [showMoveStrength, setShowMoveStrength] = useState(false);
+  const [moveStrengths, setMoveStrengths] = useState<MoveStrength[]>([]);
+  const [strengthBusy, setStrengthBusy] = useState(false);
+  const [strengthProgress, setStrengthProgress] = useState({ done: 0, total: 0 });
   const [commentary, setCommentary] = useState<Array<{ id: number; side: 'White' | 'Black'; move: string; mood: string; emoji: string; message: string }>>([]);
   const evaluationCpRef = useRef(0);
   const commentaryIdRef = useRef(0);
@@ -50,6 +57,15 @@ export default function EngineArena() {
   const leelaBusyRef = useRef(false);
   const fenHistoryRef = useRef<string[]>([START_FEN]);
   const pendingRef = useRef(false);
+  const strengthWorkerRef = useRef<Worker | null>(null);
+  const strengthReadyRef = useRef(false);
+  const strengthQueueRef = useRef<StrengthJob[]>([]);
+  const strengthCurrentRef = useRef<StrengthJob | null>(null);
+  const strengthPhaseRef = useRef<'before' | 'after'>('before');
+  const strengthBeforeCpRef = useRef<number | null>(null);
+  const strengthLatestCpRef = useRef<number | null>(null);
+  const showMoveStrengthRef = useRef(false);
+  showMoveStrengthRef.current = showMoveStrength;
   const matchIdRef = useRef(0);
   const fenRef = useRef(fen);
   const runningRef = useRef(running);
@@ -61,6 +77,66 @@ export default function EngineArena() {
     current.load(fen);
     return current;
   }, [fen]);
+
+  function startStrengthJob() {
+    if (!strengthReadyRef.current || strengthCurrentRef.current || !strengthQueueRef.current.length) {
+      if (!strengthCurrentRef.current && !strengthQueueRef.current.length) setStrengthBusy(false);
+      return;
+    }
+    const job = strengthQueueRef.current.shift()!;
+    strengthCurrentRef.current = job;
+    strengthPhaseRef.current = 'before';
+    strengthBeforeCpRef.current = null;
+    strengthLatestCpRef.current = null;
+    strengthWorkerRef.current?.postMessage('position fen ' + job.beforeFen);
+    strengthWorkerRef.current?.postMessage('go movetime 450');
+  }
+
+  function classifyStrength(job: StrengthJob, loss: number): MoveStrength {
+    let grade: MoveGrade; let symbol: string;
+    if (loss <= 5) { grade = 'Best'; symbol = '★'; }
+    else if (loss <= 12) { grade = 'Great'; symbol = '!'; }
+    else if (loss <= 25) { grade = 'Excellent'; symbol = '👍'; }
+    else if (loss <= 50) { grade = 'Good'; symbol = '✓'; }
+    else if (loss <= 90) { grade = 'Inaccuracy'; symbol = '?!'; }
+    else if (loss <= 160) { grade = 'Mistake'; symbol = '?'; }
+    else { grade = 'Blunder'; symbol = '??'; }
+    return { index: job.index, from: job.from, to: job.to, color: job.color, san: job.san, grade, symbol, loss };
+  }
+
+  function queueStrength(job: StrengthJob) {
+    if (!showMoveStrengthRef.current || strengthQueueRef.current.some(item => item.index === job.index) || strengthCurrentRef.current?.index === job.index) return;
+    strengthQueueRef.current.push(job);
+    setStrengthProgress(previous => ({ ...previous, total: previous.total + 1 }));
+    setStrengthBusy(true);
+    startStrengthJob();
+  }
+
+  function toggleMoveStrength() {
+    if (showMoveStrength) {
+      setShowMoveStrength(false);
+      strengthQueueRef.current = [];
+      strengthCurrentRef.current = null;
+      strengthWorkerRef.current?.postMessage('stop');
+      setStrengthBusy(false);
+      return;
+    }
+    if (!stockfishReady) { setStatus('Stockfish is still loading. Try again shortly.'); return; }
+    setShowMoveStrength(true);
+    setMoveStrengths([]);
+    setStrengthProgress({ done: 0, total: 0 });
+    const replay = new Chess();
+    const jobs: StrengthJob[] = [];
+    movesRef.current.forEach((san, index) => {
+      const beforeFen = replay.fen();
+      const move = replay.move(san);
+      if (move) jobs.push({ index, beforeFen, afterFen: replay.fen(), from: move.from, to: move.to, color: move.color, san: move.san });
+    });
+    strengthQueueRef.current = jobs;
+    setStrengthProgress({ done: 0, total: jobs.length });
+    setStrengthBusy(jobs.length > 0);
+    if (jobs.length) startStrengthJob();
+  }
 
   function startCommentarySearch() {
     const worker = commentaryWorkerRef.current;
@@ -92,6 +168,8 @@ export default function EngineArena() {
       });
       const side: 'White' | 'Black' = played.color === 'w' ? 'White' : 'Black';
       queueDeepCommentary(fenRef.current, current.fen(), played.san, side);
+      const strengthJob: StrengthJob = { index: movesRef.current.length, beforeFen: fenRef.current, afterFen: current.fen(), from: played.from, to: played.to, color: played.color, san: played.san };
+      queueStrength(strengthJob);
       const nextFen = current.fen();
       fenHistoryRef.current = [...fenHistoryRef.current, nextFen];
       fenRef.current = nextFen;
@@ -120,6 +198,49 @@ export default function EngineArena() {
       pendingRef.current = false;
     }
   }
+
+  useEffect(() => {
+    const worker = new Worker(new URL('./engine/stockfish-19-lite-single.js', document.baseURI));
+    strengthWorkerRef.current = worker;
+    worker.onerror = () => { strengthReadyRef.current = false; setStrengthBusy(false); setStatus('Move-strength analysis engine failed to load. Refresh and try again.'); };
+    worker.onmessage = event => {
+      const line = String(event.data ?? '').trim();
+      if (line === 'uciok') { worker.postMessage('setoption name Hash value 64'); worker.postMessage('isready'); }
+      else if (line === 'readyok') { strengthReadyRef.current = true; startStrengthJob(); }
+      else if (line.startsWith('info ')) {
+        const cp = line.match(/\\bscore cp (-?\\d+)/)?.[1];
+        if (cp) {
+          const job = strengthCurrentRef.current;
+          const scoreFen = strengthPhaseRef.current === 'before' ? job?.beforeFen : job?.afterFen;
+          strengthLatestCpRef.current = Number(cp) * (scoreFen?.split(' ')[1] === 'b' ? -1 : 1);
+        }
+      } else if (line.startsWith('bestmove ')) {
+        const job = strengthCurrentRef.current;
+        if (!job) return;
+        if (strengthPhaseRef.current === 'before') {
+          strengthBeforeCpRef.current = strengthLatestCpRef.current;
+          strengthPhaseRef.current = 'after';
+          strengthLatestCpRef.current = null;
+          worker.postMessage('position fen ' + job.afterFen);
+          worker.postMessage('go movetime 450');
+        } else {
+          const beforeCp = strengthBeforeCpRef.current;
+          const afterCp = strengthLatestCpRef.current;
+          if (beforeCp !== null && afterCp !== null) {
+            const loss = Math.max(0, job.color === 'w' ? beforeCp - afterCp : afterCp - beforeCp);
+            const grade = classifyStrength(job, loss);
+            setMoveStrengths(previous => [...previous.filter(item => item.index !== job.index), grade].sort((a,b) => a.index-b.index));
+          }
+          setStrengthProgress(previous => ({ ...previous, done: Math.min(previous.total, previous.done + 1) }));
+          strengthCurrentRef.current = null;
+          strengthLatestCpRef.current = null;
+          startStrengthJob();
+        }
+      }
+    };
+    worker.postMessage('uci');
+    return () => { worker.postMessage('quit'); worker.terminate(); strengthWorkerRef.current = null; };
+  }, []);
 
   useEffect(() => {
     const worker = new Worker(new URL('./engine/stockfish-19-lite-single.js', document.baseURI));
@@ -597,14 +718,18 @@ export default function EngineArena() {
           <div className="board" role="group" aria-label="Engine match chess board">
             {board.map((row, rowIndex) => row.map((piece, colIndex) => {
               const square = ('abcdefgh'[colIndex] + (8 - rowIndex)) as Square;
+              const latestStrength = showMoveStrength ? moveStrengths.find(item => item.index === moves.length - 1 && item.to === square && item.color === piece?.color) : undefined;
               return <div key={square} aria-label={square} className={'square ' + ((rowIndex + colIndex) % 2 === 0 ? 'light' : 'dark')}>
+                {latestStrength && piece ? <span className={'move-strength-badge grade-' + latestStrength.grade.toLowerCase().replace(' ', '-')} title={latestStrength.grade + ' · ' + latestStrength.loss + ' cp loss'}>{latestStrength.symbol}</span> : null}
                 {piece ? <span className={piece.color === 'w' ? 'piece-white' : 'piece-black'}>{glyphs[piece.color + piece.type]}</span> : ''}
               </div>;
             }))}
           </div>
           <div className="board-controls"><span>{game.isCheckmate() ? 'Checkmate' : game.isDraw() ? 'Draw' : game.turn() === 'w' ? 'White to move' : 'Black to move'}</span><span>{moves.length} plies</span></div>
+          <div className="board-controls"><button className={'strength-toggle ' + (showMoveStrength ? 'active' : '')} onClick={toggleMoveStrength}>{showMoveStrength ? 'Hide move strengths' : 'Show each move strength'}</button>{showMoveStrength ? <span>{strengthBusy ? 'Analysing ' + strengthProgress.done + '/' + strengthProgress.total : moveStrengths.length ? 'Analysis complete' : 'Waiting for moves'}</span> : null}</div>
+          {showMoveStrength ? <div className="move-strength-panel"><div className="strength-heading"><b>MOVE STRENGTH</b><span>{strengthBusy ? 'Analysing…' : 'Grades are approximate engine estimates'}</span></div><div className="strength-legend"><span>★ Best</span><span>! Great</span><span>👍 Excellent</span><span>✓ Good</span><span>?! Inaccuracy</span><span>? Mistake</span><span>?? Blunder</span></div></div> : null}
           <div className="engine-chat-lane white"><div className="engine-chat-lane-title">♙ WHITE · {whiteEngine.toUpperCase()}</div><div className="engine-chat-lane-body">{[...commentary].reverse().find(entry => entry.side === 'White') ? (() => { const entry = [...commentary].reverse().find(item => item.side === 'White')!; return <><b>{entry.move} · {entry.emoji} {entry.mood}</b><p>{entry.message}</p></>; })() : <span>White's thoughts will appear here.</span>}</div></div>
-          <div className="move-list"><b>Match moves</b><div>{moves.length ? moves.map((move, index) => <span key={index}>{index % 2 === 0 ? Math.floor(index / 2) + 1 + '. ' : ''}{move} </span>) : 'No moves yet'}</div></div>
+          <div className="move-list"><b>Match moves</b><div>{moves.length ? moves.map((move, index) => { const grade = showMoveStrength ? moveStrengths.find(item => item.index === index) : undefined; return <span key={index}>{index % 2 === 0 ? Math.floor(index / 2) + 1 + '. ' : ''}{move}{grade ? <b className={'move-list-grade grade-' + grade.grade.toLowerCase().replace(' ', '-')} title={grade.grade}>{' ' + grade.symbol}</b> : null}{' '}</span>; }) : 'No moves yet'}</div></div>
         </div>
         <aside className="engine-panel">
           <div className="eyebrow">MATCH STATUS</div>
