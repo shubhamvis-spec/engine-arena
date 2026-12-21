@@ -170,11 +170,18 @@ function App() {
         pendingRef.current = null;
         if (pending?.kind === 'review') {
           let best = 'Unavailable';
+          let bestNote = '';
           if (moveText && moveText !== '(none)') {
-            try { const position = new Chess(pending.fen); const move = position.move({ from: moveText.slice(0, 2) as Square, to: moveText.slice(2, 4) as Square, promotion: moveText[4] || 'q' }); best = move.san; } catch { /* Keep the unavailable label. */ }
+            try {
+              const position = new Chess(pending.fen);
+              const move = position.move({ from: moveText.slice(0, 2) as Square, to: moveText.slice(2, 4) as Square, promotion: moveText[4] || 'q' });
+              best = move.san;
+              bestNote = explainPosition(pending.fen, position.fen(), move.san, 'White', { depth: 0, scoreCp: null, mate: null, pv: [] }).message;
+            } catch { /* Keep the unavailable label. */ }
           }
           const isDifferent = best !== 'Unavailable' && best !== pending.played;
-          setReviewResults(previous => [...previous, { moveNumber: pending.moveNumber, played: pending.played, best, note: isDifferent ? 'Stockfish found a stronger move. Compare the candidate with your choice and inspect the resulting position.' : best === 'Unavailable' ? 'No engine move was returned for this position.' : 'Your move matched Stockfish’s top choice.' }]);
+          const note = isDifferent ? 'Stockfish prefers ' + best + ' over ' + pending.played + '. ' + bestNote : best === 'Unavailable' ? 'No engine move was returned for this position.' : 'Your move matched Stockfish’s top choice. ' + bestNote;
+          setReviewResults(previous => [...previous, { moveNumber: pending.moveNumber, played: pending.played, best, note }]);
           startReviewNext();
         } else if (pending?.kind === 'analysis') {
           setAnalysisBusy(false);
