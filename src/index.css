@@ -543,3 +543,39 @@ footer i { color:#b5d884; font-style:normal; }
 .phase-footnote{margin:13px 0 0;color:#829381;font-size:10px;line-height:1.55}
 @media(max-width:850px){.phase-layout{grid-template-columns:1fr}.phase-library{grid-template-columns:repeat(2,minmax(0,1fr));max-height:280px}.phase-main{grid-template-columns:1fr}}
 @media(max-width:560px){.phase-academy{padding:13px}.phase-head{flex-direction:column}.phase-head h3{font-size:20px}.phase-tabs button{flex:1;justify-content:center;font-size:10px;padding:8px 6px}.phase-library{grid-template-columns:1fr;max-height:230px}.phase-theory,.phase-board-card{padding:11px}.phase-columns{grid-template-columns:1fr}.phase-board{border-width:3px}.phase-square{font-size:clamp(22px,9vw,39px)}}
+
+
+/* Home dashboard: feature cards replace the old all-purpose landing layout. */
+.home-dashboard{margin-top:28px}
+.home-dashboard .section-heading{margin-bottom:16px}
+.home-feature-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.home-feature-card{min-width:0;min-height:190px;display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:18px;border:1px solid #344438;border-radius:15px;background:linear-gradient(145deg,#1b271e,#141c17);transition:transform .18s ease,border-color .18s ease,background .18s ease}
+.home-feature-card:hover{transform:translateY(-3px);border-color:#77985b;background:linear-gradient(145deg,#243326,#17221a)}
+.home-feature-icon{width:42px;height:42px;display:grid;place-items:center;border:1px solid #526746;border-radius:12px;color:#c6e6a1;background:#293a2a;font-size:23px}
+.home-feature-card h3{margin:0 0 6px;color:#eef5e9;font-size:15px}
+.home-feature-card p{margin:0;color:#aab9a7;font-size:11px;line-height:1.6}
+.home-feature-card>div{flex:1}
+.home-feature-card>button{display:flex;align-items:center;gap:8px;padding:0;border:0;color:#c9e5a8;background:transparent;font-size:11px;font-weight:800;cursor:pointer}
+.home-feature-card>button span{font-size:17px;transition:transform .15s ease}
+.home-feature-card>button:hover span{transform:translateX(4px)}
+.phase-square.hint{box-shadow:inset 0 0 0 3px #e5bd65;z-index:1}
+.phase-square.selected{background:#e6c85b}
+.phase-square.target:after{position:absolute;z-index:2;pointer-events:none}
+.phase-square.target:has(♟):after{width:88%;height:88%;background:transparent;border:4px solid #223d2b99}
+.phase-variation-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:12px;padding:10px;border:1px solid #354638;border-radius:9px;background:#1a261d;color:#b9c9b4;font-size:10px}
+.phase-variation-row label{font-weight:800}
+.phase-variation-row select{flex:1;min-width:150px;padding:8px;border:1px solid #40523f;border-radius:8px;color:#eaf2e7;background:#111a14;font-size:10px}
+.phase-variation-row span{white-space:nowrap;color:#c6e4a3}
+.phase-move-list{display:grid;gap:6px;margin-top:12px}
+.phase-move-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#dcebd3;font-size:11px}
+.phase-move-heading small{color:#9eae9c;font-size:9px}
+.phase-move-row{display:grid;grid-template-columns:76px minmax(0,1fr);gap:9px;align-items:start;width:100%;padding:9px 10px;border:1px solid #344438;border-radius:8px;text-align:left;color:#b9c9b4;background:#1a261d;cursor:pointer}
+.phase-move-row b{color:#e4efdc;font:800 11px ui-monospace,monospace}
+.phase-move-row span{font-size:10px;line-height:1.5}
+.phase-move-row.played{border-color:#526c45;background:#243426}
+.phase-move-row.current{border-color:#a2ce70;background:#30442b;box-shadow:inset 3px 0 #a8d36e}
+.phase-feedback{min-height:38px;margin-top:10px;padding:10px;border:1px solid #3b4d3c;border-radius:9px;color:#c9d7c4;background:#1b271e;font-size:10px;line-height:1.55}
+.phase-promotion{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-top:10px;color:#d8e6d2;font-size:10px}
+.phase-promotion button{padding:7px 9px;border:1px solid #475943;border-radius:7px;color:#e3efdc;background:#273528;font-size:10px}
+@media(max-width:1050px){.home-feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.home-feature-grid{grid-template-columns:1fr;gap:9px}.home-feature-card{min-height:0;padding:15px}.home-feature-card>div{flex:none}.phase-move-row{grid-template-columns:62px minmax(0,1fr)}.phase-variation-row{align-items:flex-start}.phase-variation-row select{flex-basis:100%}}
