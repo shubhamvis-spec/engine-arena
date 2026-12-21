@@ -195,7 +195,7 @@ function App() {
       else if (line === 'readyok') { strengthReadyRef.current = true; startStrengthJob(); }
       else if (line.startsWith('info ')) {
         const cp = line.match(/\bscore cp (-?\d+)/)?.[1];
-        if (cp) strengthLatestCpRef.current = Number(cp);
+        if (cp) { const activeJob = strengthCurrentRef.current; const scoreFen = strengthPhaseRef.current === 'before' ? activeJob?.beforeFen : activeJob?.afterFen; strengthLatestCpRef.current = Number(cp) * (scoreFen?.split(' ')[1] === 'b' ? -1 : 1); }
       } else if (line.startsWith('bestmove ')) {
         const job = strengthCurrentRef.current; if (!job) return;
         if (strengthPhaseRef.current === 'before') {
