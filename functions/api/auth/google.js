@@ -1,7 +1,7 @@
-import { json, cookie, createSession, publicUser, sha256 } from "../../_lib/auth.js";
+import { json, cookie, createSession, publicUser, randomB64, sha256 } from "../../_lib/auth.js";
 
 const encoder = new TextEncoder();
-const selectUser = "SELECT u.id,u.email,u.username,u.display_name,u.avatar,u.theme,p.puzzle_stats FROM users u LEFT JOIN player_data p ON p.user_id=u.id";
+const selectUser = "SELECT u.id,u.email,u.username,u.display_name,u.avatar,u.theme,u.google_sub,p.puzzle_stats FROM users u LEFT JOIN player_data p ON p.user_id=u.id";
 
 function decodeBase64Url(value) {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
@@ -89,9 +89,11 @@ export async function onRequestPost({ request, env }) {
         const base = email.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 8) || "player";
         const suffix = String(claims.sub).slice(-8);
         const username = (base + "_" + suffix).slice(0, 18);
+        const passwordSalt = randomB64(16);
+        const unusablePasswordHash = randomB64(32);
         await env.DB.prepare(
-          "INSERT INTO users (id,email,username,display_name,avatar,theme,password_salt,password_hash,google_sub) VALUES (?,?,?,?,?,'forest',NULL,NULL,?)"
-        ).bind(id, email, username, displayName, "♞", claims.sub).run();
+          "INSERT INTO users (id,email,username,display_name,avatar,theme,password_salt,password_hash,google_sub) VALUES (?,?,?,?,?,'forest',?,?,?)"
+        ).bind(id, email, username, displayName, "♞", passwordSalt, unusablePasswordHash, claims.sub).run();
         await env.DB.prepare("INSERT OR IGNORE INTO player_data (user_id,puzzle_stats) VALUES (?, '{}')").bind(id).run();
         row = await env.DB.prepare(selectUser + " WHERE u.id = ?").bind(id).first();
       }
