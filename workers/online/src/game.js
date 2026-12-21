@@ -12,8 +12,8 @@ export function createGameState(matchId, white, black) {
   return {
     matchId,
     players: {
-      w: { ...white, connected: false, disconnectedAt: null },
-      b: { ...black, connected: false, disconnectedAt: null }
+      w: { ...white, connected: false, disconnectedAt: Date.now() },
+      b: { ...black, connected: false, disconnectedAt: Date.now() }
     },
     fen: START_FEN,
     turn: "w",
