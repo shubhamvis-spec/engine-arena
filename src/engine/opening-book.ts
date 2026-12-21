@@ -1,4 +1,4 @@
-import type { Chess, Square } from 'chess.js';
+import type { Chess } from 'chess.js';
 
 const replies: Record<string, string[]> = {
   e4: ['e5', 'c5', 'e6', 'c6', 'd5', 'Nf6'],
