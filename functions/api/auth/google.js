@@ -1,4 +1,4 @@
-import { json, cookie, createSession, publicUser, randomB64, sha256 } from "../../_lib/auth.js";
+import { json, cookie, createSession, publicUser, sha256 } from "../../_lib/auth.js";
 
 const encoder = new TextEncoder();
 const selectUser = "SELECT u.id,u.email,u.username,u.display_name,u.avatar,u.theme,p.puzzle_stats FROM users u LEFT JOIN player_data p ON p.user_id=u.id";
@@ -26,14 +26,14 @@ async function verifyGoogleCredential(token, nonce, clientId) {
   const audienceMatches = claims.aud === clientId || (Array.isArray(claims.aud) && claims.aud.includes(clientId));
   if (!audienceMatches || (claims.azp && claims.azp !== clientId)) throw new Error("Google credential was issued for a different app.");
   if (!["accounts.google.com", "https://accounts.google.com"].includes(claims.iss)) throw new Error("Google credential issuer is invalid.");
-  if (!claims.sub || !claims.email || claims.email_verified !== true) throw new Error("Use a Google account with a verified email address.");
-  if (!claims.exp || claims.exp <= now || (claims.iat && claims.iat > now + 60)) throw new Error("Google credential has expired.");
+  if (!claims.sub || !claims.email || !(claims.email_verified === true || claims.email_verified === "true")) throw new Error("Use a Google account with a verified email address.");
+  if (!claims.exp || claims.exp <= now || (claims.iat && claims.iat > now + 60) || (claims.nbf && claims.nbf > now + 60)) throw new Error("Google credential has expired.");
   if (!claims.nonce || claims.nonce !== nonce) throw new Error("Google sign-in expired. Refresh the page and try again.");
 
   const keyResponse = await fetch("https://www.googleapis.com/oauth2/v3/certs");
   if (!keyResponse.ok) throw new Error("Could not verify Google's signing keys.");
   const keySet = await keyResponse.json();
-  const jwk = keySet.keys?.find(key => key.kid === header.kid && key.use === "sig");
+  const jwk = keySet.keys?.find(key => key.kid === header.kid && key.kty === "RSA");
   if (!jwk) throw new Error("Google signing key was not found.");
 
   const publicKey = await crypto.subtle.importKey(
@@ -104,7 +104,7 @@ export async function onRequestPost({ request, env }) {
     return json({ user: publicUser(fresh) }, 200, { "set-cookie": cookie(session) });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
-    const status = message.includes("Google") || message.includes("credential") || message.includes("sign-in expired") ? 401 : 500;
+    const status = /credential|issuer|verified email|sign-in expired|signing key was not found|signature is invalid|different app|algorithm is not supported/i.test(message) ? 401 : 500;
     return json({ error: status === 401 ? message : "Google sign-in could not be completed. Please try again." }, status);
   }
 }
