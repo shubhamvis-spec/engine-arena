@@ -363,7 +363,7 @@ export default function EngineArena() {
       return;
     }
     if (game.history().length <= 3) {
-      const openingMove = pickOpeningMove(game);
+      const openingMove = pickOpeningMove(game, movesRef.current);
       if (openingMove) {
         applyEngineMove(openingMove, matchIdRef.current);
         setStatus('Opening variety: both engines are exploring a different opening.');
