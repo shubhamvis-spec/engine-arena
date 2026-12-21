@@ -5,10 +5,13 @@ import EngineArena from './components/EngineArena';
 import PuzzleHub from './components/PuzzleHub';
 import ProfileHub from './components/ProfileHub';
 import { explainPosition, type DeepEngineRead } from './engine/position-commentary';
+import { pickOpeningMove } from './engine/opening-book';
 import './puzzle-profile.css';
 
 type Tab = 'Library' | 'Play' | 'Coach' | 'Analysis' | 'Engine Arena' | 'Puzzles' | 'Profile';
 type EngineStatus = 'loading' | 'ready' | 'error';
+type SavedGame = { id: number; date: string; engine: string; pgn: string; result: string; moveCount: number };
+type ReviewJob = { fen: string; played: string; moveNumber: number };
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const engineNames = [
   { name: 'Stockfish', maker: 'Stockfish team', style: 'Compact NNUE + search', status: 'Integrated', description: 'Stockfish 19 Lite NNUE engine running locally in your browser with WebAssembly.' },
@@ -62,6 +65,10 @@ function App() {
   const [coachBusy, setCoachBusy] = useState(false);
   const [coachVoice, setCoachVoice] = useState(true);
   const [notice, setNotice] = useState('Stockfish runs on this device. The first load downloads its small WASM engine.');
+  const [gameHistory, setGameHistory] = useState<SavedGame[]>(() => { try { return JSON.parse(localStorage.getItem('engine-arena-play-history-v1') || '[]'); } catch { return []; } });
+  const [reviewResults, setReviewResults] = useState<Array<{ moveNumber: number; played: string; best: string; note: string }>>([]);
+  const [reviewingGameId, setReviewingGameId] = useState<number | null>(null);
+  const [reviewBusy, setReviewBusy] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [installed, setInstalled] = useState(false);
   const workerRef = useRef<Worker | null>(null);
@@ -72,7 +79,9 @@ function App() {
   const commentaryReadRef = useRef<DeepEngineRead>({ depth: 0, scoreCp: null, mate: null, pv: [] });
   const hintReadRef = useRef<DeepEngineRead>({ depth: 0, scoreCp: null, mate: null, pv: [] });
   const lozzaWorkerRef = useRef<Worker | null>(null);
-  const pendingRef = useRef<{ kind: 'play' | 'analysis' | 'hint'; fen: string; engine?: 'stockfish' | 'lozza' } | null>(null);
+  const pendingRef = useRef<({ kind: 'play'; fen: string; engine?: 'stockfish' | 'lozza' } | { kind: 'analysis' | 'hint'; fen: string } | { kind: 'review'; fen: string; played: string; moveNumber: number }) | null>(null);
+  const reviewQueueRef = useRef<ReviewJob[]>([]);
+  const gameSavedRef = useRef(false);
   const coachQuestionPendingRef = useRef(false);
   const lastEngineFenRef = useRef('');
   const analysisResultRef = useRef('No analysis yet.');
@@ -159,7 +168,15 @@ function App() {
         const moveText = line.split(/\s+/)[1];
         const pending = pendingRef.current;
         pendingRef.current = null;
-        if (pending?.kind === 'analysis') {
+        if (pending?.kind === 'review') {
+          let best = 'Unavailable';
+          if (moveText && moveText !== '(none)') {
+            try { const position = new Chess(pending.fen); const move = position.move({ from: moveText.slice(0, 2) as Square, to: moveText.slice(2, 4) as Square, promotion: moveText[4] || 'q' }); best = move.san; } catch { /* Keep the unavailable label. */ }
+          }
+          const isDifferent = best !== 'Unavailable' && best !== pending.played;
+          setReviewResults(previous => [...previous, { moveNumber: pending.moveNumber, played: pending.played, best, note: isDifferent ? 'Stockfish found a stronger move. Compare the candidate with your choice and inspect the resulting position.' : best === 'Unavailable' ? 'No engine move was returned for this position.' : 'Your move matched Stockfish’s top choice.' }]);
+          startReviewNext();
+        } else if (pending?.kind === 'analysis') {
           setAnalysisBusy(false);
           updateAnalysisResult(moveText && moveText !== '(none)' ? 'Best move: ' + moveText + ' · ' + analysisResultRef.current : 'No legal move in this position.');
         } else if (pending?.kind === 'hint') {
@@ -202,6 +219,7 @@ function App() {
               setPgnCopied(false);
             }
             setFen(next.fen());
+            if (next.isGameOver()) saveCurrentGame(next);
             setNotice(next.isCheckmate() ? 'Checkmate. You can start a new game.' : next.isDraw() ? 'The game is drawn.' : 'Stockfish played ' + moveText + '. Your move.');
           } catch {
             setNotice('Stockfish returned a move that could not be applied. Start a new game and retry.');
@@ -249,6 +267,7 @@ function App() {
               setPgnCopied(false);
             }
             setFen(next.fen());
+            if (next.isGameOver()) saveCurrentGame(next);
             setNotice(next.isCheckmate() ? 'Checkmate. You can start a new game.' : next.isDraw() ? 'The game is drawn.' : 'Lozza played ' + moveText + '. Your move.');
           } catch {
             setNotice('Lozza returned a move that could not be applied. Start a new game and retry.');
@@ -273,6 +292,19 @@ function App() {
     if (!selectedReady || game.turn() !== 'b' || game.isGameOver() || tab !== 'Play') return;
     if (lastEngineFenRef.current === fen) return;
     lastEngineFenRef.current = fen;
+    if (game.history().length <= 3) {
+      const openingMove = pickOpeningMove(game);
+      if (openingMove) {
+        const next = new Chess(fen);
+        try {
+          const played = next.move({ from: openingMove.slice(0, 2) as Square, to: openingMove.slice(2, 4) as Square, promotion: openingMove[4] || 'q' });
+          const updatedMoves = [...movesRef.current, played.san];
+          movesRef.current = updatedMoves; setMoves(updatedMoves); setPgnCopied(false);
+          setFen(next.fen()); setNotice('Opening variety: ' + played.san + '. Your move.');
+          return;
+        } catch { /* Fall through to the selected engine search. */ }
+      }
+    }
     pendingRef.current = { kind: 'play', fen, engine: playEngine };    if (playEngine === 'stockfish') {
       workerRef.current?.postMessage('setoption name Skill Level value ' + skill);
       workerRef.current?.postMessage('position fen ' + fen);
@@ -318,7 +350,48 @@ function App() {
     startCommentarySearch();
   }
 
+  function saveCurrentGame(finalPosition: Chess = game) {
+    if (!movesRef.current.length || gameSavedRef.current) return;
+    const record = new Chess();
+    try { for (const san of movesRef.current) record.move(san); } catch { return; }
+    record.header('Event', 'Play vs Engine Arena');
+    record.header('White', 'Player');
+    record.header('Black', playEngine === 'stockfish' ? 'Stockfish 19' : 'Lozza NNUE');
+    const result = finalPosition.isCheckmate() ? (finalPosition.turn() === 'w' ? '0-1' : '1-0') : finalPosition.isDraw() ? '1/2-1/2' : '*';
+    record.header('Result', result);
+    const saved: SavedGame = { id: Date.now(), date: new Date().toISOString(), engine: playEngine === 'stockfish' ? 'Stockfish 19' : 'Lozza NNUE', pgn: record.pgn(), result, moveCount: movesRef.current.length };
+    setGameHistory(previous => { const next = [saved, ...previous].slice(0, 50); localStorage.setItem('engine-arena-play-history-v1', JSON.stringify(next)); return next; });
+    gameSavedRef.current = true;
+  }
+
+  function startReviewNext() {
+    const job = reviewQueueRef.current.shift();
+    if (!job) { setReviewBusy(false); return; }
+    pendingRef.current = { kind: 'review', ...job };
+    workerRef.current?.postMessage('position fen ' + job.fen);
+    workerRef.current?.postMessage('go movetime 1800');
+  }
+
+  function reviewGame(saved: SavedGame) {
+    if (engineStatus !== 'ready') { setNotice('Stockfish is still loading. Try the review again shortly.'); return; }
+    if (pendingRef.current) { setNotice('The engine is busy. Wait for the current search to finish.'); return; }
+    try {
+      const parsed = new Chess();
+      parsed.loadPgn(saved.pgn);
+      const jobs = parsed.history({ verbose: true }).filter(move => move.color === 'w').map(move => ({ fen: move.before, played: move.san, moveNumber: move.moveNumber }));
+      if (!jobs.length) { setNotice('This game has no player moves to review yet.'); return; }
+      workerRef.current?.postMessage('stop');
+      reviewQueueRef.current = jobs;
+      setReviewResults([]);
+      setReviewingGameId(saved.id);
+      setReviewBusy(true);
+      startReviewNext();
+    } catch { setNotice('Could not load this saved game for review.'); }
+  }
+
   function startNewGame() {
+    saveCurrentGame(game);
+    gameSavedRef.current = false;
     workerRef.current?.postMessage('stop');
     lozzaWorkerRef.current?.postMessage('stop');
     pendingRef.current = null;
@@ -354,6 +427,7 @@ function App() {
           setPgnCopied(false);
           setFen(next.fen());
           setSelectedSquare(null);
+          if (next.isGameOver()) saveCurrentGame(next);
           setNotice('You played ' + move.san + '.');
           return;
         }
@@ -543,6 +617,13 @@ function App() {
               </div>
               <aside className="coach-tools-card"><div className="eyebrow">ENGINE TOOLS</div><h3>Learn from the position</h3><p>Coach hints use Stockfish’s strongest calculated move. Explanations describe the resulting position rather than revealing a full continuation.</p><button className="primary full" onClick={() => { setTab('Play'); requestCoachHint(); }} disabled={engineStatus !== 'ready' || coachBusy || game.turn() !== 'w' || game.isGameOver()}><Lightbulb size={16} /> Calculate a move hint</button><button className="secondary full" onClick={() => { setAnalysisFen(game.fen()); setTab('Analysis'); }}>Study current position</button><div className="coach-disclaimer">Stockfish is a chess engine, not a human-like language model. This coach uses engine results and guided explanations; open-ended AI conversation is not connected yet.</div></aside>
             </div>
+            <section className="learn-mistakes-card">
+              <div className="eyebrow">GAME IMPROVEMENT</div><h3>Learn from your mistakes</h3>
+              <p>Every game you finish or leave when starting a new one is saved on this device. Stockfish checks each of your moves against its top choice and adds a note.</p>
+              {gameHistory.length ? <div className="saved-games-list">{gameHistory.map(saved => <article className="saved-game-row" key={saved.id}><div><b>{saved.engine} · {saved.result}</b><small>{new Date(saved.date).toLocaleString()} · {Math.ceil(saved.moveCount / 2)} moves</small></div><button className="secondary" disabled={reviewBusy || engineStatus !== 'ready'} onClick={() => reviewGame(saved)}>{reviewBusy && reviewingGameId === saved.id ? 'Reviewing…' : 'Analyse game'}</button></article>)}</div> : <div className="engine-chat-empty">No saved games yet. Play a game against Stockfish or Lozza, then return here.</div>}
+              {reviewResults.length > 0 && <div className="review-results"><h4>Stockfish review</h4>{reviewResults.map((item,index) => <article key={index} className="review-move"><b>{item.moveNumber}. {item.played}</b><span>Best: {item.best}</span><p>{item.note}</p></article>)}</div>}
+              {reviewBusy && <p className="muted">Analysing your moves one by one… {reviewResults.length} reviewed.</p>}
+            </section>
           </section>}
 
           {tab === 'Analysis' && <section className="section"><div className="eyebrow">POSITION STUDY</div><h2>Stockfish analysis</h2><p className="intro">Paste a FEN position and run a local Stockfish search. Use this for study and finished-game review.</p><div className="analysis-box"><label htmlFor="fen">FEN position</label><textarea id="fen" value={analysisFen} onChange={event => setAnalysisFen(event.target.value)} rows={3} /><div className="row-actions"><button className="secondary" onClick={() => setAnalysisFen(START_FEN)}>Starting position</button><button className="primary" disabled={engineStatus !== 'ready' || analysisBusy} onClick={analysePosition}>{analysisBusy ? 'Analysing…' : 'Analyse position'}</button></div><div className="notice" role="status">{analysisResult}</div><small className="muted">{engineStatus === 'ready' ? 'Stockfish is ready.' : engineMessage}</small></div></section>}
