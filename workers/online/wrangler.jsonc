@@ -5,8 +5,10 @@
   "compatibility_date": "2026-12-21",
   "compatibility_flags": [],
   "workers_dev": true,
+  "preview_urls": false,
   "observability": {
-    "enabled": true
+    "enabled": true,
+    "redact_query_string": true
   },
   "durable_objects": {
     "bindings": [

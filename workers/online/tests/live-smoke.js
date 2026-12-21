@@ -4,6 +4,7 @@ import WebSocket from "ws";
 const args = process.argv.slice(2);
 const baseArg = args.indexOf("--base-url");
 const baseUrl = (baseArg >= 0 ? args[baseArg + 1] : process.env.ARENA_ONLINE_URL || "https://engine-arena-online.shubhamvis2500.workers.dev").replace(/\/$/, "");
+const wsBase = baseUrl.replace(/^https:/, "wss:");
 const origin = "https://engine-arena.pages.dev";
 
 function client(url) {
@@ -45,15 +46,32 @@ function client(url) {
   };
 }
 
+async function waitForHealth() {
+  const deadline = Date.now() + 20000;
+  let lastStatus = "no response";
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(baseUrl + "/health");
+      lastStatus = String(response.status);
+      if (response.ok) {
+        const body = await response.json();
+        assert.equal(body.service, "engine-arena-online");
+        return;
+      }
+    } catch (error) {
+      lastStatus = error instanceof Error ? error.message : String(error);
+    }
+    await new Promise(resolve => setTimeout(resolve, 750));
+  }
+  throw new Error("Worker health endpoint did not become ready. Last result: " + lastStatus);
+}
+
 const clients = [];
 try {
-  const health = await fetch(baseUrl + "/health");
-  assert.equal(health.status, 200, "health endpoint should return HTTP 200");
-  const healthBody = await health.json();
-  assert.equal(healthBody.service, "engine-arena-online");
+  await waitForHealth();
 
-  const queueA = client(baseUrl.replace(/^https:/, "wss:") + "/ws/queue?username=Smoke%20One");
-  const queueB = client(baseUrl.replace(/^https:/, "wss:") + "/ws/queue?username=Smoke%20Two");
+  const queueA = client(wsBase + "/ws/queue?username=Smoke%20One");
+  const queueB = client(wsBase + "/ws/queue?username=Smoke%20Two");
   clients.push(queueA, queueB);
   await Promise.all([queueA.open(), queueB.open()]);
   const [matchA, matchB] = await Promise.all([
@@ -62,8 +80,8 @@ try {
   ]);
   assert.equal(matchA.matchId, matchB.matchId, "both guests should enter the same match");
 
-  const gameA = client(baseUrl.replace(/^https:/, "wss:") + "/ws/match/" + matchA.matchId + "?token=" + encodeURIComponent(matchA.token));
-  const gameB = client(baseUrl.replace(/^https:/, "wss:") + "/ws/match/" + matchB.matchId + "?token=" + encodeURIComponent(matchB.token));
+  const gameA = client(wsBase + "/ws/match/" + matchA.matchId + "?token=" + encodeURIComponent(matchA.token));
+  const gameB = client(wsBase + "/ws/match/" + matchB.matchId + "?token=" + encodeURIComponent(matchB.token));
   clients.push(gameA, gameB);
   await Promise.all([gameA.open(), gameB.open()]);
   await Promise.all([
@@ -82,21 +100,46 @@ try {
     gameA.waitFor(message => message.type === "state" && message.state.moves.length === 1),
     gameB.waitFor(message => message.type === "state" && message.state.moves.length === 1)
   ]);
-
   blackClient.socket.send(JSON.stringify({ type: "move", expectedPly: 1, move: { from: "e7", to: "e5" } }));
   await Promise.all([
     gameA.waitFor(message => message.type === "state" && message.state.moves.length === 2),
     gameB.waitFor(message => message.type === "state" && message.state.moves.length === 2)
   ]);
 
-  whiteClient.socket.send(JSON.stringify({ type: "resign" }));
-  const [endA, endB] = await Promise.all([
-    gameA.waitFor(message => message.type === "state" && message.state.status === "finished"),
-    gameB.waitFor(message => message.type === "state" && message.state.status === "finished")
+  blackClient.socket.close();
+  await whiteClient.waitFor(message =>
+    message.type === "state" &&
+    message.state.moves.length === 2 &&
+    message.state.players.black.connected === false
+  );
+  const blackMatch = matchA.color === "b" ? matchA : matchB;
+  const blackReconnect = client(wsBase + "/ws/match/" + blackMatch.matchId + "?token=" + encodeURIComponent(blackMatch.token));
+  clients.push(blackReconnect);
+  await blackReconnect.open();
+  await Promise.all([
+    blackReconnect.waitFor(message => message.type === "state" && message.state.moves.length === 2 && message.state.players.black.connected === true),
+    whiteClient.waitFor(message => message.type === "state" && message.state.moves.length === 2 && message.state.players.black.connected === true)
   ]);
-  assert.equal(endA.state.result.type, "resignation");
-  assert.equal(endB.state.result.type, "resignation");
-  process.stdout.write("Online multiplayer smoke test passed: queue, shared match, illegal-move rejection, synchronized legal moves and resignation.\n");
+
+  whiteClient.socket.send(JSON.stringify({ type: "offer_draw" }));
+  await Promise.all([
+    whiteClient.waitFor(message => message.type === "state" && message.state.drawOfferBy === "w"),
+    blackReconnect.waitFor(message => message.type === "state" && message.state.drawOfferBy === "w")
+  ]);
+  blackReconnect.socket.send(JSON.stringify({ type: "decline_draw" }));
+  await Promise.all([
+    whiteClient.waitFor(message => message.type === "state" && message.state.drawOfferBy === null),
+    blackReconnect.waitFor(message => message.type === "state" && message.state.drawOfferBy === null)
+  ]);
+
+  whiteClient.socket.send(JSON.stringify({ type: "resign" }));
+  const [endWhite, endBlack] = await Promise.all([
+    whiteClient.waitFor(message => message.type === "state" && message.state.status === "finished"),
+    blackReconnect.waitFor(message => message.type === "state" && message.state.status === "finished")
+  ]);
+  assert.equal(endWhite.state.result.type, "resignation");
+  assert.equal(endBlack.state.result.type, "resignation");
+  process.stdout.write("Online multiplayer smoke test passed: matchmaking, legal-move enforcement, synchronized moves, disconnect/reconnect, draw offer and resignation.\n");
 } finally {
   for (const item of clients) {
     try { item.socket.close(); } catch {}

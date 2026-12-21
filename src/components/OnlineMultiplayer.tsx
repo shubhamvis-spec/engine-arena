@@ -108,7 +108,7 @@ export default function OnlineMultiplayer() {
       socket.onerror = () => setConnection("Connection issue");
       socket.onclose = () => {
         if (!active || finishedRef.current) return;
-        if (retries < 10) {
+        if (retries < 28) {
           retries += 1;
           setConnection("Reconnecting…");
           retryTimer = setTimeout(connect, 1500);

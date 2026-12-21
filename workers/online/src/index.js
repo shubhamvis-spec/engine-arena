@@ -30,11 +30,11 @@ function originAllowed(request) {
   const origin = request.headers.get("Origin");
   if (!origin) return false;
   try {
-    const host = new URL(origin).hostname.toLowerCase();
-    return host === "engine-arena.pages.dev" ||
-      host.endsWith(".engine-arena.pages.dev") ||
-      host === "localhost" ||
-      host === "127.0.0.1";
+    const parsed = new URL(origin);
+    const host = parsed.hostname.toLowerCase();
+    const pagesHost = host === "engine-arena.pages.dev" || host.endsWith(".engine-arena.pages.dev");
+    const localHost = host === "localhost" || host === "127.0.0.1";
+    return (parsed.protocol === "https:" && pagesHost) || (parsed.protocol === "http:" && localHost);
   } catch {
     return false;
   }
@@ -85,8 +85,9 @@ export class ArenaRoom extends DurableObject {
     if (!username) return json({ type: "error", message: "Choose a username with 2–18 letters, numbers, spaces, dots, dashes or underscores." }, 400);
 
     const ip = request.headers.get("cf-connecting-ip") || "unknown";
+    const ipHash = await hashToken(ip);
     const allowed = await this.ctx.storage.transaction(async transaction => {
-      const key = "rate:" + ip;
+      const key = "rate:" + ipHash;
       const now = Date.now();
       let rate = await transaction.get(key);
       if (!rate || now - rate.startedAt >= 60_000) rate = { startedAt: now, count: 0 };
