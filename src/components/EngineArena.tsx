@@ -552,6 +552,12 @@ export default function EngineArena() {
     extraWhiteRef.current?.postMessage({ type: 'command', command: 'stop' });
     extraBlackRef.current?.postMessage({ type: 'command', command: 'stop' });
     matchIdRef.current += 1;
+    strengthWorkerRef.current?.postMessage('stop');
+    strengthQueueRef.current = [];
+    strengthCurrentRef.current = null;
+    setMoveStrengths([]);
+    setStrengthProgress({ done: 0, total: 0 });
+    setStrengthBusy(false);
     pendingRef.current = false;
     pendingCommentaryRef.current = null;
     commentaryQueueRef.current = [];
@@ -588,6 +594,12 @@ export default function EngineArena() {
     extraWhiteRef.current?.postMessage({ type: 'command', command: 'stop' });
     extraBlackRef.current?.postMessage({ type: 'command', command: 'stop' });
     matchIdRef.current += 1;
+    strengthWorkerRef.current?.postMessage('stop');
+    strengthQueueRef.current = [];
+    strengthCurrentRef.current = null;
+    setMoveStrengths([]);
+    setStrengthProgress({ done: 0, total: 0 });
+    setStrengthBusy(false);
     pendingRef.current = false;
     runningRef.current = false;
     setRunning(false);
@@ -600,6 +612,12 @@ export default function EngineArena() {
     extraWhiteRef.current?.postMessage({ type: 'command', command: 'stop' });
     extraBlackRef.current?.postMessage({ type: 'command', command: 'stop' });
     matchIdRef.current += 1;
+    strengthWorkerRef.current?.postMessage('stop');
+    strengthQueueRef.current = [];
+    strengthCurrentRef.current = null;
+    setMoveStrengths([]);
+    setStrengthProgress({ done: 0, total: 0 });
+    setStrengthBusy(false);
     pendingRef.current = false;
     pendingCommentaryRef.current = null;
     commentaryQueueRef.current = [];
