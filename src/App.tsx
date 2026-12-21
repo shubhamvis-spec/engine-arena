@@ -293,7 +293,7 @@ function App() {
     if (lastEngineFenRef.current === fen) return;
     lastEngineFenRef.current = fen;
     if (game.history().length <= 3) {
-      const openingMove = pickOpeningMove(game);
+      const openingMove = pickOpeningMove(game, movesRef.current);
       if (openingMove) {
         const next = new Chess(fen);
         try {
