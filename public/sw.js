@@ -1,4 +1,4 @@
-const CACHE = 'engine-arena-v4';
+const CACHE = 'engine-arena-v5';
 const CORE = ['./', './manifest.webmanifest', './engine/stockfish-19-lite-single.js', './engine/stockfish-19-lite-single.wasm'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(CORE)).then(() => self.skipWaiting()));
