@@ -145,7 +145,8 @@ function App() {
     const opponent = job.color === 'w' ? 'b' : 'w';
     const canCaptureSacrifice = !!piece && after.isAttacked(job.to, opponent) && after.moves({ verbose: true }).some(move => move.to === job.to && !!move.captured);
     let grade: MoveGrade; let symbol: string;
-    if (loss <= 5 && canCaptureSacrifice && -afterCp >= 50) { grade = 'Brilliant'; symbol = '‼'; }
+    const moverEvalAfter = job.color === 'w' ? afterCp : -afterCp;
+    if (loss <= 5 && canCaptureSacrifice && moverEvalAfter >= 50) { grade = 'Brilliant'; symbol = '‼'; }
     else if (loss <= 5) { grade = 'Best'; symbol = '★'; }
     else if (loss <= 12) { grade = 'Great'; symbol = '!'; }
     else if (loss <= 25) { grade = 'Excellent'; symbol = '👍'; }
@@ -198,7 +199,7 @@ function App() {
         } else {
           const beforeCp = strengthBeforeCpRef.current; const afterCp = strengthLatestCpRef.current;
           if (beforeCp !== null && afterCp !== null) {
-            const loss = Math.max(0, beforeCp + afterCp);
+            const loss = Math.max(0, job.color === 'w' ? beforeCp - afterCp : afterCp - beforeCp);
             const grade = classifyMoveStrength(job, loss, afterCp);
             setMoveStrengths(previous => [...previous.filter(item => item.index !== job.index), grade].sort((a,b) => a.index-b.index));
           }
