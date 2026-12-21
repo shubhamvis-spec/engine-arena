@@ -208,7 +208,7 @@ export default function EngineArena() {
       if (line === 'uciok') { worker.postMessage('setoption name Hash value 64'); worker.postMessage('isready'); }
       else if (line === 'readyok') { strengthReadyRef.current = true; startStrengthJob(); }
       else if (line.startsWith('info ')) {
-        const cp = line.match(/\\bscore cp (-?\\d+)/)?.[1];
+        const cp = line.match(/\bscore cp (-?\d+)/)?.[1];
         if (cp) {
           const job = strengthCurrentRef.current;
           const scoreFen = strengthPhaseRef.current === 'before' ? job?.beforeFen : job?.afterFen;
