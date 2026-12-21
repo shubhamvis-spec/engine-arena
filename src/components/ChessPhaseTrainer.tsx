@@ -55,6 +55,8 @@ const PIN_FEN = '3qk2r/ppp2ppp/2n1pn2/8/5B2/8/PPPP1PPP/RN1QKBNR w KQk - 0 1';
 const SKEWER_FEN = '4q3/8/4k3/8/8/8/8/4R2K w - - 0 1';
 const DISCOVERED_FEN = 'q6k/8/8/8/N7/8/8/R6K w - - 0 1';
 const customLines: Record<string,Branch[]> = {
+  kp:[{name:'King activity and pawn advance',line:[['d3c3','The king steps toward the centre and leads the pawn.'],['d5c5','The defending king approaches the pawn.'],['c3b3','Keep the king active and avoid rushing the pawn.'],['c5b5','The defending king mirrors the route.'],['d2d4','Advance only after improving the king’s position.']] }],
+  opposition:[{name:'Distant opposition demonstration',line:[['d3c3','White changes the file while keeping the kings separated.'],['d5c5','Black mirrors the king move.'],['c3b3','White tries another route toward the key squares.'],['c5b5','Black maintains the opposition idea.']]}],
   forks: [
     {name:'Main line · king steps away',line:[['e4f6','Nf6+ checks the king and attacks the queen on d7 at the same time.'],['e8f8','The king moves out of check; the queen remains attacked.'],['f6d7','Nxd7 wins the queen. The knight fork has gained decisive material.']]},
     {name:'Variation · king steps to e7',line:[['e4f6','Nf6+ checks the king and attacks the queen.'],['e8e7','The king chooses a different legal escape square.'],['f6d7','Nxd7 wins the queen because the knight is protected by neither king nor queen.']]}
@@ -157,7 +159,7 @@ function ChessPhaseTrainer() {
     return modelLine.map(([uci,explanation],index)=>{
       const move=game.moves({verbose:true}).find(m=>m.from+m.to+(m.promotion||'')===uci);
       if(!move)return {index,label:'?',explanation};
-      const label=(game.turn()==='w'?game.moveNumber()+'.':game.moveNumber()+'…')+' '+move.san;
+      const moveNo=Math.floor(index/2)+1;const label=(index%2===0?moveNo+'.':moveNo+'…')+' '+move.san;
       game.move({from:move.from,to:move.to,promotion:move.promotion});
       return {index,label,explanation};
     });
