@@ -422,3 +422,7 @@ footer i { color:#b5d884; font-style:normal; }
 .strength-heading span{color:#a9c49f}
 .strength-legend{display:flex;flex-wrap:wrap;gap:7px}
 .strength-legend span{padding:4px 7px;border-radius:6px;background:#263329;color:#dce8d6;font-size:10px}
+
+.board .square .move-strength-badge.grade-book-move{background:#8063c7;color:#fff}
+.move-list-grade{display:inline-block;margin-left:2px;padding:1px 4px;border-radius:5px;background:#344438;color:#fff;font-size:10px}
+.move-list-grade.grade-book-move{background:#8063c7}
