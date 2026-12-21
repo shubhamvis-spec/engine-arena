@@ -69,3 +69,31 @@ test("public state never exposes private player IDs or token hashes", () => {
   assert.equal(text.includes("white-player"), false);
   assert.equal(view.players.white.username, "White");
 });
+
+test("detects stalemate after a legal move", () => {
+  const state = newState();
+  state.fen = "7k/5K2/8/6Q1/8/8/8/8 w - - 0 1";
+  state.turn = "w";
+  const next = move(state, "white-player", "g5", "g6", 0);
+  assert.equal(next.status, "finished");
+  assert.deepEqual(next.result, { type: "stalemate", winner: null });
+});
+
+test("detects a threefold-repetition draw", () => {
+  let state = newState();
+  const cycle = [
+    ["white-player", "g1", "f3"],
+    ["black-player", "g8", "f6"],
+    ["white-player", "f3", "g1"],
+    ["black-player", "f6", "g8"],
+    ["white-player", "g1", "f3"],
+    ["black-player", "g8", "f6"],
+    ["white-player", "f3", "g1"],
+    ["black-player", "f6", "g8"]
+  ];
+  cycle.forEach((item, index) => {
+    state = move(state, item[0], item[1], item[2], index);
+  });
+  assert.equal(state.status, "finished");
+  assert.deepEqual(state.result, { type: "draw", winner: null });
+});
