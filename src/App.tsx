@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, BookOpen, Cpu, Download, GraduationCap, Lightbulb, Play, Search, Swords, Trophy, Volume2, VolumeX, Puzzle, UserRound } from 'lucide-react';
+import { Activity, BookOpen, Cpu, Download, GraduationCap, Home, Lightbulb, Play, Search, Swords, Trophy, Volume2, VolumeX, Puzzle, UserRound } from 'lucide-react';
 import { Chess, type Square } from 'chess.js';
 import EngineArena from './components/EngineArena';
 import PuzzleHub from './components/PuzzleHub';
@@ -10,7 +10,7 @@ import { explainPosition, type DeepEngineRead } from './engine/position-commenta
 import { isOpeningBookMove, pickOpeningMove } from './engine/opening-book';
 import './puzzle-profile.css';
 
-type Tab = 'Library' | 'Play' | 'Coach' | 'Analysis' | 'Engine Arena' | 'Puzzles' | 'Profile';
+type Tab = 'Home' | 'Engines' | 'Play' | 'Coach' | 'Analysis' | 'Engine Arena' | 'Puzzles' | 'Profile';
 type EngineStatus = 'loading' | 'ready' | 'error';
 type SavedGame = { id: number; date: string; engine: string; pgn: string; result: string; moveCount: number };
 type ReviewJob = { fen: string; played: string; moveNumber: number };
@@ -43,7 +43,7 @@ const pieceGlyph: Record<string, string> = {
 };
 
 function App() {
-  const [tab, setTab] = useState<Tab>('Library');
+  const [tab, setTab] = useState<Tab>('Home');
   const [query, setQuery] = useState('');
   const [engineStatus, setEngineStatus] = useState<EngineStatus>('loading');
   const [engineMessage, setEngineMessage] = useState('Loading Stockfish 19 Lite WASM…');
@@ -717,7 +717,8 @@ function App() {
         <div className="brand"><div className="brand-mark">♞</div><div><b>ENGINE ARENA</b><small>CHESS LABORATORY</small></div></div>
         <div className="side-label">WORKSPACE</div>
         {[
-          { name: 'Library' as Tab, icon: BookOpen },
+          { name: 'Home' as Tab, icon: Home },
+          { name: 'Engines' as Tab, icon: BookOpen },
           { name: 'Play' as Tab, icon: Swords },
           { name: 'Coach' as Tab, icon: GraduationCap },
           { name: 'Analysis' as Tab, icon: Activity },
@@ -734,15 +735,38 @@ function App() {
           <div className="top-actions"><button className="icon-btn" onClick={install} title="Install app"><Download size={17} /></button><div className="avatar">EA</div></div>
         </header>
         <div className="content">
-          <section className="hero">
-            <div>
-              <div className="eyebrow"><span className="pulse" /> YOUR PERSONAL CHESS ENGINE HUB</div>
-              <h1>One board.<br /><em>Many minds.</em></h1>
-              <p>Play a legal game against Stockfish, analyse positions, and explore the engine collection.</p>
-              <div className="hero-actions"><button className="primary" onClick={() => setTab('Play')}><Play size={16} fill="currentColor" /> Play Stockfish</button><button className="secondary" onClick={() => setTab('Coach')}><GraduationCap size={16} /> Meet your coach</button></div>
-            </div>
-            <div className="hero-art"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="hero-knight">♞</div><div className="art-tag tag-top"><Cpu size={14} /> STOCKFISH 19 WASM</div><div className="art-tag tag-bottom">FULL NNUE • DEEP SEARCH</div></div>
-          </section>
+          {tab === 'Home' && <>
+            <section className="hero">
+              <div>
+                <div className="eyebrow"><span className="pulse" /> YOUR PERSONAL CHESS ENGINE HUB</div>
+                <h1>One board.<br /><em>Many minds.</em></h1>
+                <p>Play against engines, train your chess skills, explore openings, solve puzzles and analyse your games — all in one place.</p>
+                <div className="hero-actions"><button className="primary" onClick={() => setTab('Play')}><Play size={16} fill="currentColor" /> Play Stockfish</button><button className="secondary" onClick={() => setTab('Coach')}><GraduationCap size={16} /> Start learning</button></div>
+              </div>
+              <div className="hero-art"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="hero-knight">♞</div><div className="art-tag tag-top"><Cpu size={14} /> STOCKFISH 19 WASM</div><div className="art-tag tag-bottom">FULL NNUE • DEEP SEARCH</div></div>
+            </section>
+            <section className="home-dashboard">
+              <div className="section-heading"><div><div className="eyebrow">YOUR WORKSPACE</div><h2>Explore Engine Arena</h2><p>Choose what you want to do. Every feature has its own space.</p></div></div>
+              <div className="home-feature-grid">
+                <article className="home-feature-card"><span className="home-feature-icon"><Swords size={21}/></span><div><h3>Play vs Stockfish</h3><p>Play a full game, choose your strength and get move-by-move feedback.</p></div><button onClick={()=>setTab('Play')}>Open Play <span>→</span></button></article>
+                <article className="home-feature-card"><span className="home-feature-icon"><Trophy size={21}/></span><div><h3>Engine Arena</h3><p>Set up engine battles and compare different chess engines.</p></div><button onClick={()=>setTab('Engine Arena')}>Open Arena <span>→</span></button></article>
+                <article className="home-feature-card"><span className="home-feature-icon"><GraduationCap size={21}/></span><div><h3>Chess Coach</h3><p>Ask for move hints, study positions and review your saved games.</p></div><button onClick={()=>setTab('Coach')}>Meet Coach <span>→</span></button></article>
+                <article className="home-feature-card"><span className="home-feature-icon">♜</span><div><h3>Opening Trainer</h3><p>Study 18 openings with model lines, move explanations and a live board.</p></div><button onClick={()=>setTab('Coach')}>Study openings <span>→</span></button></article>
+                <article className="home-feature-card"><span className="home-feature-icon"><Target size={21}/></span><div><h3>Endgames</h3><p>Learn king-and-pawn endings, rook endings, opposition and more.</p></div><button onClick={()=>setTab('Coach')}>Train endgames <span>→</span></button></article>
+                <article className="home-feature-card"><span className="home-feature-icon"><Lightbulb size={21}/></span><div><h3>Tactics</h3><p>Practise forks, pins, skewers, discovered attacks and combinations.</p></div><button onClick={()=>setTab('Coach')}>Train tactics <span>→</span></button></article>
+                <article className="home-feature-card"><span className="home-feature-icon"><BookOpen size={21}/></span><div><h3>Middlegames & Setups</h3><p>Explore pawn structures, positional plans, Stonewall and solid systems.</p></div><button onClick={()=>setTab('Coach')}>Study strategy <span>→</span></button></article>
+                <article className="home-feature-card"><span className="home-feature-icon"><Activity size={21}/></span><div><h3>Position Analysis</h3><p>Paste a FEN and let Stockfish evaluate the position.</p></div><button onClick={()=>setTab('Analysis')}>Analyse <span>→</span></button></article>
+                <article className="home-feature-card"><span className="home-feature-icon"><Puzzle size={21}/></span><div><h3>Puzzle Hub</h3><p>Solve chess puzzles and build your tactical pattern recognition.</p></div><button onClick={()=>setTab('Puzzles')}>Solve puzzles <span>→</span></button></article>
+                <article className="home-feature-card"><span className="home-feature-icon"><Cpu size={21}/></span><div><h3>Engine Library</h3><p>See the engines integrated in Engine Arena and what each one offers.</p></div><button onClick={()=>setTab('Engines')}>Browse engines <span>→</span></button></article>
+                <article className="home-feature-card"><span className="home-feature-icon"><UserRound size={21}/></span><div><h3>Player Profile</h3><p>Open your profile and personal chess activity.</p></div><button onClick={()=>setTab('Profile')}>Open profile <span>→</span></button></article>
+              </div>
+            </section>
+          </>}
+
+          {tab === 'Engines' && <section className="section">
+            <div className="section-heading"><div><div className="eyebrow">THE COLLECTION</div><h2>Engine library <span className="count">{engineNames.length}</span></h2><p>Stockfish, Leela, Arena Classic, Lozza, Berserk, PlentyChess and Stormphrax are available in the local engine arena.</p></div><div className="searchbox"><Search size={16} /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search engines…" /></div></div>
+            <div className="engine-grid">{filteredEngines.map(engine => <article className="engine-card" key={engine.name}><div className="engine-card-top"><div className="engine-icon">{engine.name === 'Stockfish' ? '♟' : '♞'}</div><span className={'status ' + (engine.status === 'Integrated' ? 'ready' : 'planned')}>{engine.status === 'Integrated' ? '● Integrated' : '○ Planned'}</span></div><h3>{engine.name}</h3><div className="maker">{engine.maker} · {engine.style}</div><p>{engine.description}</p><div className="card-foot"><span>{engine.name === 'Leela Chess Zero' ? 'On-device ONNX' : engine.status === 'Integrated' ? 'On-device WASM' : 'Not bundled'}</span><button onClick={() => { if (engine.name === 'Stockfish' || engine.name === 'Lozza NNUE') setTab('Play'); else if (engine.status === 'Integrated') setTab('Engine Arena'); else setNotice(engine.name + ' is not integrated yet.'); }}>{engine.status === 'Integrated' ? 'Play now ↗' : 'Details'}</button></div></article>)}</div>
+          </section>}
 
           {tab === 'Library' && <section className="section">
             <div className="section-heading"><div><div className="eyebrow">THE COLLECTION</div><h2>Engine library <span className="count">{engineNames.length}</span></h2><p>Stockfish, Leela, Arena Classic, Lozza, Berserk, PlentyChess and Stormphrax are available in the local engine arena.</p></div><div className="searchbox"><Search size={16} /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search engines…" /></div></div>
