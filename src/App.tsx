@@ -5,7 +5,7 @@ import EngineArena from './components/EngineArena';
 import PuzzleHub from './components/PuzzleHub';
 import ProfileHub from './components/ProfileHub';
 import { explainPosition, type DeepEngineRead } from './engine/position-commentary';
-import { pickOpeningMove } from './engine/opening-book';
+import { isOpeningBookMove, pickOpeningMove } from './engine/opening-book';
 import './puzzle-profile.css';
 
 type Tab = 'Library' | 'Play' | 'Coach' | 'Analysis' | 'Engine Arena' | 'Puzzles' | 'Profile';
@@ -550,7 +550,7 @@ function App() {
         const move = next.move({ from: selectedSquare, to: square, promotion: 'q' });
         if (move) {
           queueDeepCommentary(fen, next.fen(), move.san, 'White');
-          enqueueMoveStrength({ index: movesRef.current.length, beforeFen: fen, afterFen: next.fen(), from: move.from, to: move.to, color: move.color, san: move.san, moveNumber: move.moveNumber });
+          enqueueMoveStrength({ bookMove: isOpeningBookMove(game, move.san, movesRef.current), index: movesRef.current.length, beforeFen: fen, afterFen: next.fen(), from: move.from, to: move.to, color: move.color, san: move.san, moveNumber: move.moveNumber });
           workerRef.current?.postMessage('stop');
           lozzaWorkerRef.current?.postMessage('stop');
           pendingRef.current = null;
