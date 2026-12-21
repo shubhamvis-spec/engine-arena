@@ -20,6 +20,7 @@ export function createGameState(matchId, white, black) {
     moves: [],
     status: "active",
     result: null,
+    finishedAt: null,
     drawOfferBy: null,
     createdAt: Date.now(),
     updatedAt: Date.now()
@@ -70,12 +71,15 @@ export function applyMove(state, playerId, payload) {
 
   if (chess.isCheckmate()) {
     next.status = "finished";
+    next.finishedAt = Date.now();
     next.result = { type: "checkmate", winner: side };
   } else if (chess.isStalemate()) {
     next.status = "finished";
+    next.finishedAt = Date.now();
     next.result = { type: "stalemate", winner: null };
   } else if (chess.isDraw()) {
     next.status = "finished";
+    next.finishedAt = Date.now();
     next.result = { type: "draw", winner: null };
   }
   return next;
@@ -88,6 +92,7 @@ export function resignGame(state, playerId) {
   return {
     ...state,
     status: "finished",
+    finishedAt: Date.now(),
     result: { type: "resignation", winner: side === "w" ? "b" : "w" },
     drawOfferBy: null,
     updatedAt: Date.now()
@@ -110,6 +115,7 @@ export function acceptDraw(state, playerId) {
   return {
     ...state,
     status: "finished",
+    finishedAt: Date.now(),
     result: { type: "draw_agreed", winner: null },
     drawOfferBy: null,
     updatedAt: Date.now()
