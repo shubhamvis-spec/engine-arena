@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, BookOpen, Cpu, Download, GraduationCap, Lightbulb, Play, Search, Swords, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { Activity, BookOpen, Cpu, Download, GraduationCap, Lightbulb, Play, Search, Swords, Trophy, Users, Volume2, VolumeX } from 'lucide-react';
 import { Chess, type Square } from 'chess.js';
 import EngineArena from './components/EngineArena';
+import OnlineMultiplayer from './components/OnlineMultiplayer';
 import { explainPosition, type DeepEngineRead } from './engine/position-commentary';
 
-type Tab = 'Library' | 'Play' | 'Coach' | 'Analysis' | 'Engine Arena';
+type Tab = 'Library' | 'Play' | 'Online' | 'Coach' | 'Analysis' | 'Engine Arena';
 type EngineStatus = 'loading' | 'ready' | 'error';
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const engineNames = [
@@ -466,6 +467,7 @@ function App() {
         {[
           { name: 'Library' as Tab, icon: BookOpen },
           { name: 'Play' as Tab, icon: Swords },
+          { name: 'Online' as Tab, icon: Users },
           { name: 'Coach' as Tab, icon: GraduationCap },
           { name: 'Analysis' as Tab, icon: Activity },
           { name: 'Engine Arena' as Tab, icon: Trophy },
@@ -526,6 +528,8 @@ function App() {
               </div>
             </div>
           </section>}
+
+          {tab === 'Online' && <OnlineMultiplayer />}
 
           {tab === 'Coach' && <section className="section coach-section">
             <div className="section-heading"><div><div className="eyebrow">YOUR PERSONAL CHESS TRAINER</div><h2>Stockfish Coach</h2><p>Ask about your latest move, check the evaluation, or request a calculated move hint. The engine runs locally on your device.</p></div><span className={'status ' + (engineStatus === 'ready' ? 'ready' : 'planned')}>{engineStatus === 'ready' ? '● Stockfish ready' : '○ Loading engine'}</span></div>
