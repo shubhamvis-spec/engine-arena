@@ -25,8 +25,8 @@ function toUci(game: Chess, san: string): string | null {
 }
 
 /** A small randomized opening book. Only legal, curated opening moves are returned. */
-export function pickOpeningMove(game: Chess): string | null {
-  const history = game.history();
+export function pickOpeningMove(game: Chess, moveHistory: string[] = game.history()): string | null {
+  const history = moveHistory;
   let candidates: string[] | undefined;
   if (history.length === 0 && game.turn() === 'w') {
     candidates = ['e4', 'd4', 'Nf3', 'c4', 'g3', 'b3'];
