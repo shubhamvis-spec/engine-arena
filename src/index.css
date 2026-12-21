@@ -349,7 +349,7 @@ footer i { color:#b5d884; font-style:normal; }
   .shell { grid-template-columns:76px minmax(0,1fr); }
   .sidebar { padding:18px 10px; align-items:center; }
   .brand { padding:5px 0 24px; }
-  .brand>div:last-child,.side-label,.nav-item:not(.active) { display:none; }
+  .brand>div:last-child,.side-label,.nav-item:not(.active) { display:flex; }
   .nav-item { justify-content:center; width:48px; height:48px; padding:0; font-size:0; }
   .nav-item.active { font-size:0; }
   .sidebar-bottom { writing-mode:vertical-rl; padding:12px 0; font-size:0; }
@@ -579,3 +579,6 @@ footer i { color:#b5d884; font-style:normal; }
 .phase-promotion button{padding:7px 9px;border:1px solid #475943;border-radius:7px;color:#e3efdc;background:#273528;font-size:10px}
 @media(max-width:1050px){.home-feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.home-feature-grid{grid-template-columns:1fr;gap:9px}.home-feature-card{min-height:0;padding:15px}.home-feature-card>div{flex:none}.phase-move-row{grid-template-columns:62px minmax(0,1fr)}.phase-variation-row{align-items:flex-start}.phase-variation-row select{flex-basis:100%}}
+
+@media(max-width:900px) and (min-width:641px){.sidebar{overflow-y:auto}.nav-item,.nav-item:not(.active){display:flex}}
+@media(max-width:640px){.sidebar{overflow-x:auto;overflow-y:hidden;justify-content:flex-start;gap:4px;scrollbar-width:none}.sidebar::-webkit-scrollbar{display:none}.nav-item,.nav-item:not(.active){flex:0 0 56px}}
