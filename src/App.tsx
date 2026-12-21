@@ -60,6 +60,10 @@ function App() {
   const playCommentaryIdRef = useRef(0);
   const playEvaluationRef = useRef(0);
   const [analysisFen, setAnalysisFen] = useState(START_FEN);
+  const [reviewPgn, setReviewPgn] = useState('');
+  const [reviewPly, setReviewPly] = useState(0);
+  const [reviewAnalysisText, setReviewAnalysisText] = useState('Choose a move on the board, then analyse that position.');
+  const [reviewAnalysisBusy, setReviewAnalysisBusy] = useState(false);
   const [analysisResult, setAnalysisResult] = useState('No analysis yet.');
   const [analysisBusy, setAnalysisBusy] = useState(false);
   const [coachQuestion, setCoachQuestion] = useState('');
@@ -88,7 +92,7 @@ function App() {
   const commentaryReadRef = useRef<DeepEngineRead>({ depth: 0, scoreCp: null, mate: null, pv: [] });
   const hintReadRef = useRef<DeepEngineRead>({ depth: 0, scoreCp: null, mate: null, pv: [] });
   const lozzaWorkerRef = useRef<Worker | null>(null);
-  const pendingRef = useRef<({ kind: 'play'; fen: string; engine?: 'stockfish' | 'lozza' } | { kind: 'analysis' | 'hint'; fen: string } | { kind: 'review'; fen: string; played: string; moveNumber: number }) | null>(null);
+  const pendingRef = useRef<({ kind: 'play'; fen: string; engine?: 'stockfish' | 'lozza' } | { kind: 'analysis' | 'hint' | 'review-position'; fen: string } | { kind: 'review'; fen: string; played: string; moveNumber: number }) | null>(null);
   const reviewQueueRef = useRef<ReviewJob[]>([]);
   const gameSavedRef = useRef(false);
   const strengthWorkerRef = useRef<Worker | null>(null);
@@ -112,6 +116,24 @@ function App() {
     try { current.load(fen); } catch { return new Chess(); }
     return current;
   }, [fen]);
+  const reviewBoardGame = useMemo(() => {
+    const start = new Chess();
+    if (!reviewPgn) return start;
+    try {
+      const fullGame = new Chess();
+      fullGame.loadPgn(reviewPgn);
+      const history = fullGame.history();
+      const cursor = new Chess();
+      history.slice(0, reviewPly).forEach(san => cursor.move(san));
+      return cursor;
+    } catch {
+      return start;
+    }
+  }, [reviewPgn, reviewPly]);
+  const reviewHistoryLength = useMemo(() => {
+    if (!reviewPgn) return 0;
+    try { const parsed = new Chess(); parsed.loadPgn(reviewPgn); return parsed.history().length; } catch { return 0; }
+  }, [reviewPgn]);
   const board = game.board();
   const legalTargets = useMemo(() => {
     if (!selectedSquare) return new Set<string>();
@@ -278,6 +300,8 @@ function App() {
         }
         if (depth && pendingRef.current?.kind === 'analysis') {
           updateAnalysisResult('Depth ' + depth + ' · ' + (mate ? 'Mate in ' + mate : cp ? (Number(cp) / 100).toFixed(2) + ' pawns' : 'evaluating…'));
+        } else if (depth && pendingRef.current?.kind === 'review-position') {
+          setReviewAnalysisText('Depth ' + depth + ' · ' + (mate ? 'Mate in ' + mate : cp ? (Number(cp) / 100).toFixed(2) + ' pawns' : 'evaluating…'));
         }
       } else if (line.startsWith('bestmove ')) {
         const moveText = line.split(/\s+/)[1];
@@ -301,6 +325,9 @@ function App() {
         } else if (pending?.kind === 'analysis') {
           setAnalysisBusy(false);
           updateAnalysisResult(moveText && moveText !== '(none)' ? 'Best move: ' + moveText + ' · ' + analysisResultRef.current : 'No legal move in this position.');
+        } else if (pending?.kind === 'review-position') {
+          setReviewAnalysisBusy(false);
+          setReviewAnalysisText(moveText && moveText !== '(none)' ? 'Best move: ' + moveText : 'No legal move in this position.');
         } else if (pending?.kind === 'hint') {
           setCoachBusy(false);
           if (moveText && moveText !== '(none)') {
@@ -499,6 +526,9 @@ function App() {
   }
 
   function reviewGame(saved: SavedGame) {
+    setReviewPgn(saved.pgn);
+    setReviewPly(0);
+    setReviewAnalysisText('Choose a move on the board, then analyse that position.');
     if (engineStatus !== 'ready') { setNotice('Stockfish is still loading. Try the review again shortly.'); return; }
     if (pendingRef.current) { setNotice('The engine is busy. Wait for the current search to finish.'); return; }
     try {
@@ -513,6 +543,16 @@ function App() {
       setReviewBusy(true);
       startReviewNext();
     } catch { setNotice('Could not load this saved game for review.'); }
+  }
+
+  function analyseReviewPosition() {
+    if (engineStatus !== 'ready') { setReviewAnalysisText('Stockfish is still loading.'); return; }
+    if (pendingRef.current) { setReviewAnalysisText('Stockfish is busy. Wait for the current search to finish.'); return; }
+    setReviewAnalysisBusy(true);
+    setReviewAnalysisText('Stockfish is analysing this position…');
+    pendingRef.current = { kind: 'review-position', fen: reviewBoardGame.fen() };
+    workerRef.current?.postMessage('position fen ' + reviewBoardGame.fen());
+    workerRef.current?.postMessage('go movetime 1800');
   }
 
   function startNewGame() {
@@ -716,7 +756,7 @@ function App() {
                   const square = ('abcdefgh'[colIndex] + (8 - rowIndex)) as Square;
                   const isPicked = selectedSquare === square;
                   const isTarget = legalTargets.has(square);
-                  const strength = showMoveStrength ? [...moveStrengths].reverse().find(item => item.to === square && item.color === piece?.color) : undefined;
+                  const strength = showMoveStrength ? moveStrengths.find(item => item.index === moves.length - 1 && item.to === square && item.color === piece?.color) : undefined;
                   return <button key={square} aria-label={square + (piece ? ' ' + piece.color + ' ' + piece.type : '')} className={'square ' + ((rowIndex + colIndex) % 2 === 0 ? 'light' : 'dark') + (isPicked ? ' picked' : '') + (isTarget ? ' legal' : '')} onClick={() => clickSquare(square)}>{strength && piece ? <span className={'move-strength-badge grade-' + strength.grade.toLowerCase().replace(' ', '-')} title={strength.grade + ' · ' + strength.loss + ' cp loss'}>{strength.symbol}</span> : null}{piece ? <span className={piece.color === 'w' ? 'piece-white' : 'piece-black'}>{pieceGlyph[piece.color + piece.type]}</span> : ''}{isTarget && !piece ? <span className="move-dot" /> : null}</button>;
                 }))}</div>
                 <div className="engine-chat-lane white"><div className="engine-chat-lane-title">♙ WHITE · YOU</div><div className="engine-chat-lane-body">{[...playCommentary].reverse().find(entry => entry.side === 'White') ? (() => { const entry = [...playCommentary].reverse().find(item => item.side === 'White')!; return <><b>{entry.move} · {entry.emoji} {entry.mood}</b><p>{entry.message}</p></>; })() : <span>Your move commentary will appear here.</span>}</div></div>
@@ -756,6 +796,17 @@ function App() {
               <div className="eyebrow">GAME IMPROVEMENT</div><h3>Learn from your mistakes</h3>
               <p>Every game you finish or leave when starting a new one is saved on this device. Stockfish checks each of your moves against its top choice and adds a note.</p>
               {gameHistory.length ? <div className="saved-games-list">{gameHistory.map(saved => <article className="saved-game-row" key={saved.id}><div><b>{saved.engine} · {saved.result}</b><small>{new Date(saved.date).toLocaleString()} · {Math.ceil(saved.moveCount / 2)} moves</small></div><button className="secondary" disabled={reviewBusy || engineStatus !== 'ready'} onClick={() => reviewGame(saved)}>{reviewBusy && reviewingGameId === saved.id ? 'Reviewing…' : 'Analyse game'}</button></article>)}</div> : <div className="engine-chat-empty">No saved games yet. Play a game against Stockfish or Lozza, then return here.</div>}
+              {reviewPgn && <div className="review-board-section">
+                <div className="review-board-heading"><div><h4>Game board</h4><p>Step through the saved game and analyse any position with Stockfish.</p></div><span>{reviewBoardGame.turn() === 'w' ? 'White to move' : 'Black to move'}</span></div>
+                <div className="review-board-wrap"><div className="board review-board" role="group" aria-label="Saved game analysis board">{reviewBoardGame.board().map((row, rowIndex) => row.map((piece, colIndex) => {
+                  const square = ('abcdefgh'[colIndex] + (8 - rowIndex)) as Square;
+                  return <div key={square} className={'square ' + ((rowIndex + colIndex) % 2 === 0 ? 'light' : 'dark')} aria-label={square}>{piece ? <span className={piece.color === 'w' ? 'piece-white' : 'piece-black'}>{pieceGlyph[piece.color + piece.type]}</span> : null}</div>;
+                }))}</div>
+                  <div className="review-board-controls"><button className="secondary" disabled={reviewPly <= 0 || reviewAnalysisBusy} onClick={() => setReviewPly(value => Math.max(0, value - 1))}>← Previous</button><span>Position {reviewPly} / {reviewHistoryLength}</span><button className="secondary" disabled={reviewPly >= reviewHistoryLength || reviewAnalysisBusy} onClick={() => setReviewPly(value => Math.min(reviewHistoryLength, value + 1))}>Next →</button></div>
+                  <button className="primary full" disabled={reviewAnalysisBusy || engineStatus !== 'ready'} onClick={analyseReviewPosition}>{reviewAnalysisBusy ? 'Stockfish analysing…' : 'Analyse this position with Stockfish'}</button>
+                  <div className="notice review-analysis-result" role="status">{reviewAnalysisText}</div>
+                </div>
+              </div>}
               {reviewResults.length > 0 && <div className="review-results"><h4>Stockfish review</h4>{reviewResults.map((item,index) => <article key={index} className="review-move"><b>{item.moveNumber}. {item.played}</b><span>Best: {item.best}</span><p>{item.note}</p></article>)}</div>}
               {reviewBusy && <p className="muted">Analysing your moves one by one… {reviewResults.length} reviewed.</p>}
             </section>
