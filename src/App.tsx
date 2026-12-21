@@ -173,8 +173,8 @@ function App() {
     try {
       const replay = new Chess(); const jobs: StrengthJob[] = []; const bookGrades: MoveStrength[] = [];
       movesRef.current.forEach((san, index) => {
-        const beforeFen = replay.fen(); const move = replay.move(san);
-        if (move) { const job = { index, beforeFen, afterFen: replay.fen(), from: move.from, to: move.to, color: move.color, san: move.san, moveNumber: move.moveNumber }; if (bookMoveIndicesRef.current.has(index)) bookGrades.push({ index, from: move.from, to: move.to, color: move.color, san: move.san, grade: 'Book Move', symbol: '📖', loss: 0 }); else jobs.push(job); }
+        const beforeFen = replay.fen(); const isBookMove = isOpeningBookMove(replay, san, replay.history()); const move = replay.move(san);
+        if (move) { const job = { index, beforeFen, afterFen: replay.fen(), from: move.from, to: move.to, color: move.color, san: move.san, moveNumber: move.moveNumber }; if (isBookMove || bookMoveIndicesRef.current.has(index)) bookGrades.push({ index, from: move.from, to: move.to, color: move.color, san: move.san, grade: 'Book Move', symbol: '📖', loss: 0 }); else jobs.push(job); }
       });
       setMoveStrengths(bookGrades); strengthQueueRef.current = jobs; setStrengthProgress({ done: 0, total: jobs.length + bookGrades.length });
       setStrengthBusy(jobs.length > 0);
@@ -189,6 +189,7 @@ function App() {
   useEffect(() => {
     const worker = new Worker(new URL('./engine/stockfish-19-lite-single.js', document.baseURI));
     strengthWorkerRef.current = worker;
+    worker.onerror = () => { strengthReadyRef.current = false; setStrengthBusy(false); setNotice('Move analysis engine failed to load. Refresh the app once and try again.'); };
     worker.onmessage = event => {
       const line = String(event.data ?? '').trim();
       if (line === 'uciok') { worker.postMessage('setoption name Hash value 96'); worker.postMessage('isready'); }
