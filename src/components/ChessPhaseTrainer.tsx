@@ -59,7 +59,7 @@ const customLines: Record<string,Branch[]> = {
   opposition:[{name:'Distant opposition demonstration',line:[['d3c3','White changes the file while keeping the kings separated.'],['d5c5','Black mirrors the king move.'],['c3b3','White tries another route toward the key squares.'],['c5b5','Black maintains the opposition idea.']]}],
   forks: [
     {name:'Main line · king steps away',line:[['e4f6','Nf6+ checks the king and attacks the queen on d7 at the same time.'],['e8f8','The king moves out of check; the queen remains attacked.'],['f6d7','Nxd7 wins the queen. The knight fork has gained decisive material.']]},
-    {name:'Variation · king steps to e7',line:[['e4f6','Nf6+ checks the king and attacks the queen.'],['e8e7','The king chooses a different legal escape square.'],['f6d7','Nxd7 wins the queen because the knight is protected by neither king nor queen.']]}
+    {name:'Variation · king steps to e7',line:[['e4f6','Nf6+ checks the king and attacks the queen.'],['e8f7','The king chooses a different legal escape square, leaving the queen undefended.'],['f6d7','Nxd7 wins the queen; the king on f7 does not protect d7.']]}
   ],
   pins: [
     {name:'Main line · maintain the pin',line:[['f4g5','Bg5 pins the f6-knight to the queen on d8 along the diagonal.'],['h7h6','Black asks the bishop to decide.'],['g5h4','Bh4 keeps the pressure and preserves the pin.']]},
@@ -73,11 +73,6 @@ const customLines: Record<string,Branch[]> = {
     {name:'Main line · win the queen',line:[['e1e4','Re4+ checks the king and attacks the queen behind it on e8.'],['e6f5','The king must leave the check, exposing the queen.'],['e4e8','Rxe8 wins the queen. This is a rook skewer.']]},
     {name:'Variation · king moves to d6',line:[['e1e4','Re4+ checks the king and attacks the queen behind it.'],['e6d6','The king moves away from the rook’s line.'],['e4e8','Rxe8 captures the exposed queen.']]}
   ]
-};
-const lineFor = (lesson:Lesson, branchIndex=0): Branch => {
-  const branches=customLines[lesson.id];
-  if(branches) return branches[Math.min(branchIndex,branches.length-1)];
-  return {name:'Model demonstration',line:CORE_LINE};
 };
 function resolveLine(fen:string,line:Ply[]):Ply[] {
   const game=new Chess(fen);
@@ -174,7 +169,7 @@ function ChessPhaseTrainer() {
         <article className="phase-theory"><div className="phase-meta"><span>{active.track}</span><span>{active.level}</span></div><h4>{active.title}</h4><p>{active.intro}</p><div className="phase-columns"><div><h5>Key ideas</h5><ul>{active.ideas.map(x=><li key={x}>{x}</li>)}</ul></div><div><h5>Practical plan</h5><ul>{active.plan.map(x=><li key={x}>{x}</li>)}</ul></div></div><div className="phase-warning"><b>Common mistakes</b><ul>{active.mistakes.map(x=><li key={x}>{x}</li>)}</ul></div></article>
         <article className="phase-board-card">
           <div className="phase-board-head"><div><b>Guided training board</b><small>{boardGame.turn()==='w'?'White':'Black'} to move · {boardGame.isCheck()?'Check · ':''}{guided?'Model line':'Free practice'}</small></div><button onClick={()=>resetBoard()}><RotateCcw size={14}/> Restart</button></div>
-          <div className="phase-board">{Array.from({length:64},(_,index)=>{const file='abcdefgh'[index%8];const rank=8-Math.floor(index/8);const square=(file+rank) as Square;const piece=boardGame.get(square);const target=legalTargets.includes(square);const hintSquare=!!nextHint&&(nextHint.from===square||nextHint.to===square);return <button key={square} className={'phase-square '+((index+Math.floor(index/8))%2===0?'light':'dark')+(selected===square?' selected':'')+(target?' target':'')+(hintSquare?' hint':'')} onClick={()=>clickSquare(square)} aria-label={square+(piece?' '+piece.color+' '+piece.type:'')}>{glyph(piece)}{file==='a'&&<i>{rank}</i>}{rank===1&&<em>{file}</em>}</button>})}</div>
+          <div className="phase-board">{Array.from({length:64},(_,index)=>{const file='abcdefgh'[index%8];const rank=8-Math.floor(index/8);const square=(file+rank) as Square;const piece=boardGame.get(square);const target=legalTargets.includes(square);const hintSquare=!!nextHint&&(nextHint.from===square||nextHint.to===square);return <button key={square} className={'phase-square '+((index+Math.floor(index/8))%2===0?'light':'dark')+(selected===square?' selected':'')+(target?' target':'')+(piece?' occupied':'')+(hintSquare?' hint':'')} onClick={()=>clickSquare(square)} aria-label={square+(piece?' '+piece.color+' '+piece.type:'')}>{glyph(piece)}{file==='a'&&<i>{rank}</i>}{rank===1&&<em>{file}</em>}</button>})}</div>
           {promotion&&<div className="phase-promotion"><b>Promote to</b>{(['q','r','b','n'] as const).map(p=><button key={p} onClick={()=>play(promotion.from,promotion.to,p)}>{({q:'Queen',r:'Rook',b:'Bishop',n:'Knight'})[p]}</button>)}<button onClick={()=>setPromotion(null)}>Cancel</button></div>}
           <div className="phase-board-actions"><button disabled={ply===0} onClick={back}>← Back</button><button disabled={!nextHint||!nextMove||ended} onClick={next}><ChevronRight size={14}/> Next move</button><button onClick={()=>resetBoard()}>Restart</button><span>{ended?(boardGame.isCheckmate()?'Checkmate':boardGame.isStalemate()?'Stalemate':'Draw'):feedback}</span></div>
           <div className="phase-variation-row"><label htmlFor="phase-variation">Variation</label><select id="phase-variation" value={branchIndex} onChange={e=>resetBoard(activeId,Number(e.target.value))}>{branchList.map((item,index)=><option key={item.name} value={index}>{item.name}</option>)}</select><span>{Math.min(ply,modelLine.length)} / {modelLine.length} plies</span></div>
