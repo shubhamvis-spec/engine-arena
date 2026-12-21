@@ -733,7 +733,7 @@ export default function EngineArena() {
       </div>
       <div className="arena-layout">
         <div className="board-wrap">
-          <div className="engine-chat-lane black"><div className="engine-chat-lane-title">♟ BLACK · {blackEngine.toUpperCase()}</div><div className="engine-chat-lane-body">{[...commentary].reverse().find(entry => entry.side === 'Black') ? (() => { const entry = [...commentary].reverse().find(item => item.side === 'Black')!; return <b>{entry.move} · {entry.emoji} {entry.mood}</b>; })() : <span>Black's thoughts will appear here.</span>}</div></div>
+          
           <div className="board" role="group" aria-label="Engine match chess board">
             {board.map((row, rowIndex) => row.map((piece, colIndex) => {
               const square = ('abcdefgh'[colIndex] + (8 - rowIndex)) as Square;
@@ -747,7 +747,7 @@ export default function EngineArena() {
           <div className="board-controls"><span>{game.isCheckmate() ? 'Checkmate' : game.isDraw() ? 'Draw' : game.turn() === 'w' ? 'White to move' : 'Black to move'}</span><span>{moves.length} plies</span></div>
           {showMoveStrength ? <div className="board-controls"><b>{strengthBusy ? 'Analysing move strengths ' + strengthProgress.done + '/' + strengthProgress.total : moveStrengths.length ? 'Move-strength analysis complete' : 'Move-strength analysis enabled'}</b></div> : null}
           {showMoveStrength ? <div className="move-strength-panel"><div className="strength-heading"><b>MOVE STRENGTH</b><span>{strengthBusy ? 'Analysing…' : 'Grades are approximate engine estimates'}</span></div><div className="strength-legend"><span>★ Best</span><span>! Great</span><span>👍 Excellent</span><span>✓ Good</span><span>?! Inaccuracy</span><span>? Mistake</span><span>?? Blunder</span></div></div> : null}
-          <div className="engine-chat-lane white"><div className="engine-chat-lane-title">♙ WHITE · {whiteEngine.toUpperCase()}</div><div className="engine-chat-lane-body">{[...commentary].reverse().find(entry => entry.side === 'White') ? (() => { const entry = [...commentary].reverse().find(item => item.side === 'White')!; return <b>{entry.move} · {entry.emoji} {entry.mood}</b>; })() : <span>White's thoughts will appear here.</span>}</div></div>
+          
           <div className="move-list"><b>Match moves</b><div>{moves.length ? moves.map((move, index) => { const grade = showMoveStrength ? moveStrengths.find(item => item.index === index) : undefined; return <span key={index}>{index % 2 === 0 ? Math.floor(index / 2) + 1 + '. ' : ''}{move}{grade ? <b className={'move-list-grade grade-' + grade.grade.toLowerCase().replace(' ', '-')} title={grade.grade}>{' ' + grade.symbol}</b> : null}{' '}</span>; }) : 'No moves yet'}</div></div>
         </div>
         <aside className="engine-panel">
