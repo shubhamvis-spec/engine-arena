@@ -636,11 +636,11 @@ function App() {
     const latest = [...playCommentary].reverse().find(entry => entry.side === 'White');
     let answer = '';
     if (/why|explain|last move|my move/i.test(question)) {
-      answer = latest ? latest.move + ': ' + latest.message : 'Play a move first and I’ll explain what it changed. You can also ask me to calculate a move hint.';
+      answer = latest ? latest.move + ' · ' + latest.emoji + ' ' + latest.mood : 'Play a move first to see its move-and-mood label.';
     } else if (/winning|better|advantage|evaluation|who is better/i.test(question)) {
       answer = evaluationMate !== null ? (evaluationMate > 0 ? 'The current engine evaluation indicates a forced mate for White.' : 'The current engine evaluation indicates a forced mate for Black.') : 'Current evaluation: ' + (evaluationCp >= 0 ? 'White +' : 'Black +') + Math.abs(evaluationCp / 100).toFixed(2) + ' pawns. This is Stockfish’s assessment, not a guaranteed result.';
     } else if (/threat|plan|position|strategy|idea/i.test(question)) {
-      answer = latest ? 'From the latest move, ' + latest.message : 'I need a played move or a position to discuss. Start a game, then ask about the last move or request a hint.';
+      answer = latest ? latest.move + ' · ' + latest.emoji + ' ' + latest.mood : 'Play a move first to see its move-and-mood label.';
     } else {
       answer = 'I can assess who is better, explain your latest move, or calculate a strong move for the current position. Try asking one of those questions.';
     }
@@ -759,7 +759,7 @@ function App() {
                   const strength = showMoveStrength ? moveStrengths.find(item => item.index === moves.length - 1 && item.to === square && item.color === piece?.color) : undefined;
                   return <button key={square} aria-label={square + (piece ? ' ' + piece.color + ' ' + piece.type : '')} className={'square ' + ((rowIndex + colIndex) % 2 === 0 ? 'light' : 'dark') + (isPicked ? ' picked' : '') + (isTarget ? ' legal' : '')} onClick={() => clickSquare(square)}>{strength && piece ? <span className={'move-strength-badge grade-' + strength.grade.toLowerCase().replace(' ', '-')} title={strength.grade + ' · ' + strength.loss + ' cp loss'}>{strength.symbol}</span> : null}{piece ? <span className={piece.color === 'w' ? 'piece-white' : 'piece-black'}>{pieceGlyph[piece.color + piece.type]}</span> : ''}{isTarget && !piece ? <span className="move-dot" /> : null}</button>;
                 }))}</div>
-                <div className="engine-chat-lane white"><div className="engine-chat-lane-title">♙ WHITE · YOU</div><div className="engine-chat-lane-body">{[...playCommentary].reverse().find(entry => entry.side === 'White') ? (() => { const entry = [...playCommentary].reverse().find(item => item.side === 'White')!; return <b>{entry.move} · {entry.emoji} {entry.mood}</b>; })() : <span>Your move commentary will appear here.</span>}</div></div>
+                <div className="engine-chat-lane white"><div className="engine-chat-lane-title">♙ WHITE · YOU</div><div className="engine-chat-lane-body">{[...playCommentary].reverse().find(entry => entry.side === 'White') ? (() => { const entry = [...playCommentary].reverse().find(item => item.side === 'White')!; return <b>{entry.move} · {entry.emoji} {entry.mood}</b>; })() : <span>Waiting for your first move…</span>}</div></div>
                 <div className="evaluation-panel" aria-label="Stockfish evaluation">
                   <div className="evaluation-track"><div className="evaluation-black" /><div className="evaluation-white" style={{ width: (evaluationMate !== null ? (evaluationMate > 0 ? 100 : 0) : 100 / (1 + Math.exp(-evaluationCp / 400))) + '%' }} /></div>
                   <div className="evaluation-caption"><b>Evaluation</b><span>{evaluationMate !== null ? (evaluationMate > 0 ? 'White' : 'Black') + ' mates in ' + Math.abs(evaluationMate) : (evaluationCp >= 0 ? '+' : '') + (evaluationCp / 100).toFixed(2)}</span></div>
