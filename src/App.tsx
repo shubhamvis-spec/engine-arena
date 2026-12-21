@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, BookOpen, Cpu, Download, GraduationCap, Home, Lightbulb, Play, Search, Swords, Trophy, Volume2, VolumeX, Puzzle, UserRound } from 'lucide-react';
+import { Activity, BookOpen, Cpu, Download, GraduationCap, Home, Lightbulb, Target, Play, Search, Swords, Trophy, Volume2, VolumeX, Puzzle, UserRound } from 'lucide-react';
 import { Chess, type Square } from 'chess.js';
 import EngineArena from './components/EngineArena';
 import PuzzleHub from './components/PuzzleHub';
