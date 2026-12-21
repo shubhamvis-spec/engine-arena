@@ -35,7 +35,7 @@ function readSavedMatch(): SavedMatch | null {
 
 function resultText(result: PublicState["result"], color: "w" | "b") {
   if (!result) return "Game finished";
-  if (result.winner === null) return result.type === "stalemate" ? "Stalemate — drawn game" : "Draw agreed";
+  if (result.winner === null) return result.type === "stalemate" ? "Stalemate — drawn game" : result.type === "draw" ? "Draw by chess rules" : result.type === "abandoned" ? "Both players disconnected — draw" : "Draw agreed";
   const won = result.winner === color;
   if (result.type === "checkmate") return won ? "Checkmate — you won!" : "Checkmate — opponent won";
   if (result.type === "resignation") return won ? "Opponent resigned — you won" : "You resigned";
@@ -178,9 +178,11 @@ export default function OnlineMultiplayer() {
         setConnection("Connecting…");
         try { socket.close(1000, "Match found"); } catch {}
       } else if (message.type === "error") {
+        queueEnded = true;
         setQueueing(false);
         setFeedback(message.message || "Matchmaking error.");
       } else if (message.type === "cancelled") {
+        queueEnded = true;
         setQueueing(false);
         setFeedback(message.message || "You left the queue.");
       }
@@ -191,8 +193,9 @@ export default function OnlineMultiplayer() {
         setFeedback("Couldn't connect to matchmaking. Please try again.");
       }
     };
+    let queueEnded = false;
     socket.onclose = () => {
-      if (!foundMatch && queueing) {
+      if (!foundMatch && !queueEnded) {
         setQueueing(false);
         setFeedback("Matchmaking connection closed.");
       }
@@ -253,9 +256,11 @@ export default function OnlineMultiplayer() {
   const opponentColor = match?.color === "w" ? "b" : "w";
   const rows = Array.from({ length: 8 }, (_, index) => index);
   const result = gameState?.status === "finished" ? resultText(gameState.result, match?.color || "w") : "";
-  const statusText = gameState?.status === "finished"
-    ? result
-    : opponentPlayer && !opponentPlayer.connected
+  const statusText = !gameState
+    ? "Connecting to your game…"
+    : gameState.status === "finished"
+      ? result
+      : opponentPlayer && !opponentPlayer.connected
       ? "Opponent disconnected — waiting for reconnection"
       : myTurn ? "Your turn" : "Opponent's turn";
 
