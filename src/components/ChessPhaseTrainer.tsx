@@ -55,7 +55,7 @@ const PIN_FEN = '3qk2r/ppp2ppp/2n1pn2/8/5B2/8/PPPP1PPP/RN1QKBNR w KQk - 0 1';
 const SKEWER_FEN = '4q3/8/4k3/8/8/8/8/4R2K w - - 0 1';
 const DISCOVERED_FEN = 'q6k/8/8/8/N7/8/8/R6K w - - 0 1';
 const DEFLECTION_FEN = '3qk3/3r4/8/8/6B1/8/8/K2Q4 w - - 0 1';
-const MATE_FEN = '3q2k1/5ppp/8/8/8/8/8/K3R3 w - - 0 1';
+const MATE_FEN = '6k1/5ppp/8/8/8/8/8/K3R3 w - - 0 1';
 const customLines: Record<string,Branch[]> = {
   kp:[{name:'King activity and pawn advance',line:[['d3c3','The king steps toward the centre and leads the pawn.'],['d5c5','The defending king approaches the pawn.'],['c3b3','Keep the king active and avoid rushing the pawn.'],['c5b5','The defending king mirrors the route.'],['d2d4','Advance only after improving the king’s position.']] }],
   opposition:[{name:'Distant opposition demonstration',line:[['d3c3','White changes the file while keeping the kings separated.'],['d5c5','Black mirrors the king move.'],['c3b3','White tries another route toward the key squares.'],['c5b5','Black maintains the opposition idea.']]}],
