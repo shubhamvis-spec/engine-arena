@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, BookOpen, Cpu, Download, GraduationCap, Lightbulb, Play, Search, Swords, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { Activity, BookOpen, Cpu, Download, GraduationCap, Lightbulb, Play, Search, Swords, Trophy, Volume2, VolumeX, Puzzle, UserRound } from 'lucide-react';
 import { Chess, type Square } from 'chess.js';
 import EngineArena from './components/EngineArena';
+import PuzzleHub from './components/PuzzleHub';
+import ProfileHub from './components/ProfileHub';
 import { explainPosition, type DeepEngineRead } from './engine/position-commentary';
+import './puzzle-profile.css';
 
-type Tab = 'Library' | 'Play' | 'Coach' | 'Analysis' | 'Engine Arena';
+type Tab = 'Library' | 'Play' | 'Coach' | 'Analysis' | 'Engine Arena' | 'Puzzles' | 'Profile';
 type EngineStatus = 'loading' | 'ready' | 'error';
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const engineNames = [
@@ -469,6 +472,8 @@ function App() {
           { name: 'Coach' as Tab, icon: GraduationCap },
           { name: 'Analysis' as Tab, icon: Activity },
           { name: 'Engine Arena' as Tab, icon: Trophy },
+          { name: 'Puzzles' as Tab, icon: Puzzle },
+          { name: 'Profile' as Tab, icon: UserRound },
         ].map(item => <button key={item.name} className={'nav-item ' + (tab === item.name ? 'active' : '')} onClick={() => setTab(item.name)}><item.icon size={18} />{item.name}</button>)}
         <div className="sidebar-bottom"><span className="online-dot" /> Local Stockfish engine <span>v0.2</span></div>
       </aside>
@@ -543,6 +548,10 @@ function App() {
           {tab === 'Analysis' && <section className="section"><div className="eyebrow">POSITION STUDY</div><h2>Stockfish analysis</h2><p className="intro">Paste a FEN position and run a local Stockfish search. Use this for study and finished-game review.</p><div className="analysis-box"><label htmlFor="fen">FEN position</label><textarea id="fen" value={analysisFen} onChange={event => setAnalysisFen(event.target.value)} rows={3} /><div className="row-actions"><button className="secondary" onClick={() => setAnalysisFen(START_FEN)}>Starting position</button><button className="primary" disabled={engineStatus !== 'ready' || analysisBusy} onClick={analysePosition}>{analysisBusy ? 'Analysing…' : 'Analyse position'}</button></div><div className="notice" role="status">{analysisResult}</div><small className="muted">{engineStatus === 'ready' ? 'Stockfish is ready.' : engineMessage}</small></div></section>}
 
           {tab === 'Engine Arena' && <EngineArena />}
+
+          {tab === 'Puzzles' && <PuzzleHub />}
+
+          {tab === 'Profile' && <ProfileHub />}
 
           <footer><span>ENGINE ARENA <i>v0.2</i></span><span>Stockfish 19 Lite · GPL-3.0-or-later · Runs in your browser</span></footer>
         </div>
