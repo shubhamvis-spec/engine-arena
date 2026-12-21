@@ -12,6 +12,9 @@ type Tab = 'Library' | 'Play' | 'Coach' | 'Analysis' | 'Engine Arena' | 'Puzzles
 type EngineStatus = 'loading' | 'ready' | 'error';
 type SavedGame = { id: number; date: string; engine: string; pgn: string; result: string; moveCount: number };
 type ReviewJob = { fen: string; played: string; moveNumber: number };
+type MoveGrade = 'Brilliant' | 'Best' | 'Great' | 'Excellent' | 'Good' | 'Inaccuracy' | 'Mistake' | 'Blunder';
+type MoveStrength = { index: number; from: Square; to: Square; color: 'w' | 'b'; san: string; grade: MoveGrade; symbol: string; loss: number };
+type StrengthJob = { index: number; beforeFen: string; afterFen: string; from: Square; to: Square; color: 'w' | 'b'; san: string; moveNumber: number };
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const engineNames = [
   { name: 'Stockfish', maker: 'Stockfish team', style: 'Compact NNUE + search', status: 'Integrated', description: 'Stockfish 19 Lite NNUE engine running locally in your browser with WebAssembly.' },
@@ -69,6 +72,10 @@ function App() {
   const [reviewResults, setReviewResults] = useState<Array<{ moveNumber: number; played: string; best: string; note: string }>>([]);
   const [reviewingGameId, setReviewingGameId] = useState<number | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
+  const [showMoveStrength, setShowMoveStrength] = useState(false);
+  const [moveStrengths, setMoveStrengths] = useState<MoveStrength[]>([]);
+  const [strengthBusy, setStrengthBusy] = useState(false);
+  const [strengthProgress, setStrengthProgress] = useState({ done: 0, total: 0 });
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [installed, setInstalled] = useState(false);
   const workerRef = useRef<Worker | null>(null);
@@ -82,6 +89,13 @@ function App() {
   const pendingRef = useRef<({ kind: 'play'; fen: string; engine?: 'stockfish' | 'lozza' } | { kind: 'analysis' | 'hint'; fen: string } | { kind: 'review'; fen: string; played: string; moveNumber: number }) | null>(null);
   const reviewQueueRef = useRef<ReviewJob[]>([]);
   const gameSavedRef = useRef(false);
+  const strengthWorkerRef = useRef<Worker | null>(null);
+  const strengthReadyRef = useRef(false);
+  const strengthQueueRef = useRef<StrengthJob[]>([]);
+  const strengthCurrentRef = useRef<StrengthJob | null>(null);
+  const strengthPhaseRef = useRef<'before' | 'after'>('before');
+  const strengthBeforeCpRef = useRef<number | null>(null);
+  const strengthLatestCpRef = useRef<number | null>(null);
   const coachQuestionPendingRef = useRef(false);
   const lastEngineFenRef = useRef('');
   const analysisResultRef = useRef('No analysis yet.');
@@ -100,9 +114,100 @@ function App() {
     if (!selectedSquare) return new Set<string>();
     return new Set(game.moves({ square: selectedSquare, verbose: true }).map(move => move.to));
   }, [game, selectedSquare]);
+  function startStrengthJob() {
+    if (!strengthReadyRef.current || strengthCurrentRef.current || !strengthQueueRef.current.length) {
+      if (!strengthCurrentRef.current && strengthQueueRef.current.length === 0) setStrengthBusy(false);
+      return;
+    }
+    const job = strengthQueueRef.current.shift()!;
+    strengthCurrentRef.current = job;
+    strengthPhaseRef.current = 'before';
+    strengthBeforeCpRef.current = null;
+    strengthLatestCpRef.current = null;
+    strengthWorkerRef.current?.postMessage('position fen ' + job.beforeFen);
+    strengthWorkerRef.current?.postMessage('go movetime 550');
+  }
+
+  function enqueueMoveStrength(job: StrengthJob) {
+    if (!showMoveStrength) return;
+    if (strengthQueueRef.current.some(item => item.index === job.index) || moveStrengths.some(item => item.index === job.index)) return;
+    strengthQueueRef.current.push(job);
+    setStrengthProgress(previous => ({ done: previous.done, total: previous.total + 1 }));
+    setStrengthBusy(true);
+    startStrengthJob();
+  }
+
+  function classifyMoveStrength(job: StrengthJob, loss: number, afterCp: number): MoveStrength {
+    const after = new Chess(job.afterFen);
+    const piece = after.get(job.to);
+    const opponent = job.color === 'w' ? 'b' : 'w';
+    const canCaptureSacrifice = !!piece && after.isAttacked(job.to, opponent) && after.moves({ verbose: true }).some(move => move.to === job.to && !!move.captured);
+    let grade: MoveGrade; let symbol: string;
+    if (loss <= 5 && canCaptureSacrifice && -afterCp >= 50) { grade = 'Brilliant'; symbol = '‼'; }
+    else if (loss <= 5) { grade = 'Best'; symbol = '★'; }
+    else if (loss <= 12) { grade = 'Great'; symbol = '!'; }
+    else if (loss <= 25) { grade = 'Excellent'; symbol = '👍'; }
+    else if (loss <= 50) { grade = 'Good'; symbol = '✓'; }
+    else if (loss <= 90) { grade = 'Inaccuracy'; symbol = '?!'; }
+    else if (loss <= 160) { grade = 'Mistake'; symbol = '?'; }
+    else { grade = 'Blunder'; symbol = '??'; }
+    return { index: job.index, from: job.from, to: job.to, color: job.color, san: job.san, grade, symbol, loss };
+  }
+
+  function toggleMoveStrength() {
+    if (showMoveStrength) {
+      setShowMoveStrength(false); strengthQueueRef.current = []; strengthCurrentRef.current = null;
+      strengthWorkerRef.current?.postMessage('stop'); setStrengthBusy(false); return;
+    }
+    if (engineStatus !== 'ready') { setNotice('Stockfish is still loading. Try again shortly.'); return; }
+    setShowMoveStrength(true); setMoveStrengths([]); setStrengthProgress({ done: 0, total: 0 });
+    try {
+      const replay = new Chess(); const jobs: StrengthJob[] = [];
+      movesRef.current.forEach((san, index) => {
+        const beforeFen = replay.fen(); const move = replay.move(san);
+        if (move) jobs.push({ index, beforeFen, afterFen: replay.fen(), from: move.from, to: move.to, color: move.color, san: move.san, moveNumber: move.moveNumber });
+      });
+      strengthQueueRef.current = jobs; setStrengthProgress({ done: 0, total: jobs.length });
+      setStrengthBusy(jobs.length > 0);
+      if (!jobs.length) setNotice('Play some moves first. Move ratings will appear here as you play.'); else startStrengthJob();
+    } catch { setNotice('Could not replay this game for move analysis.'); }
+  }
+
   const filteredEngines = engineNames.filter(engine =>
     (engine.name + engine.maker + engine.style).toLowerCase().includes(query.toLowerCase())
   );
+
+  useEffect(() => {
+    const worker = new Worker(new URL('./engine/stockfish-19-lite-single.js', document.baseURI));
+    strengthWorkerRef.current = worker;
+    worker.onmessage = event => {
+      const line = String(event.data ?? '').trim();
+      if (line === 'uciok') { worker.postMessage('setoption name Hash value 96'); worker.postMessage('isready'); }
+      else if (line === 'readyok') { strengthReadyRef.current = true; startStrengthJob(); }
+      else if (line.startsWith('info ')) {
+        const cp = line.match(/\\bscore cp (-?\\d+)/)?.[1];
+        if (cp) strengthLatestCpRef.current = Number(cp);
+      } else if (line.startsWith('bestmove ')) {
+        const job = strengthCurrentRef.current; if (!job) return;
+        if (strengthPhaseRef.current === 'before') {
+          strengthBeforeCpRef.current = strengthLatestCpRef.current;
+          strengthPhaseRef.current = 'after'; strengthLatestCpRef.current = null;
+          worker.postMessage('position fen ' + job.afterFen); worker.postMessage('go movetime 550');
+        } else {
+          const beforeCp = strengthBeforeCpRef.current; const afterCp = strengthLatestCpRef.current;
+          if (beforeCp !== null && afterCp !== null) {
+            const loss = Math.max(0, beforeCp + afterCp);
+            const grade = classifyMoveStrength(job, loss, afterCp);
+            setMoveStrengths(previous => [...previous.filter(item => item.index !== job.index), grade].sort((a,b) => a.index-b.index));
+          }
+          setStrengthProgress(previous => ({ ...previous, done: Math.min(previous.total, previous.done + 1) }));
+          strengthCurrentRef.current = null; strengthLatestCpRef.current = null; startStrengthJob();
+        }
+      }
+    };
+    worker.postMessage('uci');
+    return () => { worker.postMessage('quit'); worker.terminate(); strengthWorkerRef.current = null; };
+  }, []);
 
   useEffect(() => {
     const worker = new Worker(new URL('./engine/stockfish-19-lite-single.js', document.baseURI));
@@ -217,6 +322,7 @@ function App() {
               promotion: moveText[4] || 'q',
             });
             queueDeepCommentary(pending.fen, next.fen(), played.san, 'Black');
+            enqueueMoveStrength({ index: movesRef.current.length, beforeFen: pending.fen, afterFen: next.fen(), from: played.from, to: played.to, color: played.color, san: played.san, moveNumber: played.moveNumber });
             const history = next.history();
             const lastMoveSan = history[history.length - 1];
             if (lastMoveSan) {
@@ -425,6 +531,7 @@ function App() {
         const move = next.move({ from: selectedSquare, to: square, promotion: 'q' });
         if (move) {
           queueDeepCommentary(fen, next.fen(), move.san, 'White');
+          enqueueMoveStrength({ index: movesRef.current.length, beforeFen: fen, afterFen: next.fen(), from: move.from, to: move.to, color: move.color, san: move.san, moveNumber: move.moveNumber });
           workerRef.current?.postMessage('stop');
           lozzaWorkerRef.current?.postMessage('stop');
           pendingRef.current = null;
@@ -589,16 +696,17 @@ function App() {
                   const square = ('abcdefgh'[colIndex] + (8 - rowIndex)) as Square;
                   const isPicked = selectedSquare === square;
                   const isTarget = legalTargets.has(square);
-                  return <button key={square} aria-label={square + (piece ? ' ' + piece.color + ' ' + piece.type : '')} className={'square ' + ((rowIndex + colIndex) % 2 === 0 ? 'light' : 'dark') + (isPicked ? ' picked' : '') + (isTarget ? ' legal' : '')} onClick={() => clickSquare(square)}>{piece ? <span className={piece.color === 'w' ? 'piece-white' : 'piece-black'}>{pieceGlyph[piece.color + piece.type]}</span> : ''}{isTarget && !piece ? <span className="move-dot" /> : null}</button>;
+                  const strength = showMoveStrength ? [...moveStrengths].reverse().find(item => item.to === square && item.color === piece?.color) : undefined;
+                  return <button key={square} aria-label={square + (piece ? ' ' + piece.color + ' ' + piece.type : '')} className={'square ' + ((rowIndex + colIndex) % 2 === 0 ? 'light' : 'dark') + (isPicked ? ' picked' : '') + (isTarget ? ' legal' : '')} onClick={() => clickSquare(square)}>{strength && piece ? <span className={'move-strength-badge grade-' + strength.grade.toLowerCase()} title={strength.grade + ' · ' + strength.loss + ' cp loss'}>{strength.symbol}</span> : null}{piece ? <span className={piece.color === 'w' ? 'piece-white' : 'piece-black'}>{pieceGlyph[piece.color + piece.type]}</span> : ''}{isTarget && !piece ? <span className="move-dot" /> : null}</button>;
                 }))}</div>
                 <div className="engine-chat-lane white"><div className="engine-chat-lane-title">♙ WHITE · YOU</div><div className="engine-chat-lane-body">{[...playCommentary].reverse().find(entry => entry.side === 'White') ? (() => { const entry = [...playCommentary].reverse().find(item => item.side === 'White')!; return <><b>{entry.move} · {entry.emoji} {entry.mood}</b><p>{entry.message}</p></>; })() : <span>Your move commentary will appear here.</span>}</div></div>
                 <div className="evaluation-panel" aria-label="Stockfish evaluation">
                   <div className="evaluation-track"><div className="evaluation-black" /><div className="evaluation-white" style={{ width: (evaluationMate !== null ? (evaluationMate > 0 ? 100 : 0) : 100 / (1 + Math.exp(-evaluationCp / 400))) + '%' }} /></div>
                   <div className="evaluation-caption"><b>Evaluation</b><span>{evaluationMate !== null ? (evaluationMate > 0 ? 'White' : 'Black') + ' mates in ' + Math.abs(evaluationMate) : (evaluationCp >= 0 ? '+' : '') + (evaluationCp / 100).toFixed(2)}</span></div>
                 </div>
-                <div className="board-controls"><button className="secondary" onClick={startNewGame}>New game</button><button className="coach-hint-button" disabled={coachBusy || engineStatus !== 'ready' || game.turn() !== 'w' || game.isGameOver()} onClick={requestCoachHint}><Lightbulb size={15} /> {coachBusy ? 'Thinking…' : 'Coach hint'}</button><span>{game.isCheckmate() ? 'Checkmate' : game.isDraw() ? 'Draw' : game.isCheck() ? 'Check!' : game.turn() === 'w' ? 'Your turn · White' : 'Stockfish to move'}</span></div>
+                <div className="board-controls"><button className="secondary" onClick={startNewGame}>New game</button><button className={"strength-toggle " + (showMoveStrength ? "active" : "")} onClick={toggleMoveStrength}>{showMoveStrength ? "Hide move strengths" : "Show each move strength"}</button><button className="coach-hint-button" disabled={coachBusy || engineStatus !== 'ready' || game.turn() !== 'w' || game.isGameOver()} onClick={requestCoachHint}><Lightbulb size={15} /> {coachBusy ? 'Thinking…' : 'Coach hint'}</button><span>{game.isCheckmate() ? 'Checkmate' : game.isDraw() ? 'Draw' : game.isCheck() ? 'Check!' : game.turn() === 'w' ? 'Your turn · White' : 'Stockfish to move'}</span></div>
                 {coachHint && <div className="coach-hint-card"><div><b>♟ Coach hint · {coachHint.move}</b><button className="text-button" onClick={() => setCoachHint(null)}>Dismiss</button></div><p>{coachHint.message}</p></div>}
-                <div className="move-list"><b>Moves</b><div>{moves.length ? moves.map((move, index) => <span key={index}>{index % 2 === 0 ? Math.floor(index / 2) + 1 + '. ' : ''}{move} </span>) : 'No moves yet'}</div></div>
+                {showMoveStrength && <div className="move-strength-panel"><div className="strength-heading"><b>MOVE STRENGTH</b><span>{strengthBusy ? "Analysing " + strengthProgress.done + "/" + strengthProgress.total : moveStrengths.length ? "Analysis complete" : "Waiting for moves"}</span></div><div className="strength-legend"><span>★ Best</span><span>‼ Brilliant</span><span>! Great</span><span>👍 Excellent</span><span>✓ Good</span><span>?! Inaccuracy</span><span>? Mistake</span><span>?? Blunder</span></div></div>}<div className="move-list"><b>Moves</b><div>{moves.length ? moves.map((move, index) => <span key={index}>{index % 2 === 0 ? Math.floor(index / 2) + 1 + '. ' : ''}{move} </span>) : 'No moves yet'}</div></div>
                 <div className="row-actions"><button className="secondary" onClick={copyPlayPgn} disabled={moves.length === 0}>{pgnCopied ? 'PGN copied ✓' : 'Copy PGN'}</button></div>
               </div>
               <div className="engine-panel">
