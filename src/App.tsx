@@ -5,6 +5,7 @@ import EngineArena from './components/EngineArena';
 import PuzzleHub from './components/PuzzleHub';
 import ProfileHub from './components/ProfileHub';
 import OpeningTrainer from './components/OpeningTrainer';
+import ChessPhaseTrainer from './components/ChessPhaseTrainer';
 import { explainPosition, type DeepEngineRead } from './engine/position-commentary';
 import { isOpeningBookMove, pickOpeningMove } from './engine/opening-book';
 import './puzzle-profile.css';
@@ -794,6 +795,7 @@ function App() {
               <aside className="coach-tools-card"><div className="eyebrow">ENGINE TOOLS</div><h3>Learn from the position</h3><p>Coach hints use Stockfish’s strongest calculated move. Explanations describe the resulting position rather than revealing a full continuation.</p><button className="primary full" onClick={() => { setTab('Play'); requestCoachHint(); }} disabled={engineStatus !== 'ready' || coachBusy || game.turn() !== 'w' || game.isGameOver()}><Lightbulb size={16} /> Calculate a move hint</button><button className="secondary full" onClick={() => { setAnalysisFen(game.fen()); setTab('Analysis'); }}>Study current position</button><div className="coach-disclaimer">Stockfish is a chess engine, not a human-like language model. This coach uses engine results and guided explanations; open-ended AI conversation is not connected yet.</div></aside>
             </div>
             <OpeningTrainer />
+            <ChessPhaseTrainer />
             <section className="learn-mistakes-card">
               <div className="eyebrow">GAME IMPROVEMENT</div><h3>Learn from your mistakes</h3>
               <p>Every game you finish or leave when starting a new one is saved on this device. Stockfish checks each of your moves against its top choice and adds a note.</p>
