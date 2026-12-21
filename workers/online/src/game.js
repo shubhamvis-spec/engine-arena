@@ -15,6 +15,7 @@ export function createGameState(matchId, white, black) {
       w: { ...white, connected: false, disconnectedAt: Date.now() },
       b: { ...black, connected: false, disconnectedAt: Date.now() }
     },
+    initialFen: START_FEN,
     fen: START_FEN,
     turn: "w",
     moves: [],
@@ -40,7 +41,19 @@ export function applyMove(state, playerId, payload) {
   if (!/^[a-h][1-8]$/.test(from) || !/^[a-h][1-8]$/.test(to)) throw new Error("Invalid square.");
   if (promotion && !["q", "r", "b", "n"].includes(promotion)) throw new Error("Invalid promotion piece.");
 
-  const chess = new Chess(state.fen);
+  const chess = new Chess(state.initialFen || START_FEN);
+  try {
+    for (const previous of state.moves) {
+      chess.move({
+        from: previous.from,
+        to: previous.to,
+        promotion: previous.promotion || undefined
+      });
+    }
+  } catch {
+    throw new Error("The saved move history is invalid.");
+  }
+  if (chess.fen() !== state.fen) throw new Error("The saved board position is inconsistent.");
   let played;
   try {
     played = chess.move({ from, to, promotion });

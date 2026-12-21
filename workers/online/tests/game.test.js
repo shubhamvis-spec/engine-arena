@@ -72,7 +72,8 @@ test("public state never exposes private player IDs or token hashes", () => {
 
 test("detects stalemate after a legal move", () => {
   const state = newState();
-  state.fen = "7k/5K2/8/6Q1/8/8/8/8 w - - 0 1";
+  state.initialFen = "7k/5K2/8/6Q1/8/8/8/8 w - - 0 1";
+  state.fen = state.initialFen;
   state.turn = "w";
   const next = move(state, "white-player", "g5", "g6", 0);
   assert.equal(next.status, "finished");
