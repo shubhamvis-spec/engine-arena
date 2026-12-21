@@ -98,3 +98,13 @@ test("detects a threefold-repetition draw", () => {
   assert.equal(state.status, "finished");
   assert.deepEqual(state.result, { type: "draw", winner: null });
 });
+
+test("supports server-validated pawn promotion", () => {
+  const state = newState();
+  state.initialFen = "7k/P7/8/8/8/8/8/7K w - - 0 1";
+  state.fen = state.initialFen;
+  state.turn = "w";
+  const next = move(state, "white-player", "a7", "a8", 0, "q");
+  assert.equal(next.moves[0].promotion, "q");
+  assert.match(next.fen, /Q/);
+});
