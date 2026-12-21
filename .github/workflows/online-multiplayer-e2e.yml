@@ -1,0 +1,31 @@
+name: Engine Arena online multiplayer browser test
+
+on:
+  push:
+    branches:
+      - feature/online-multiplayer
+    paths:
+      - workers/online/tests/browser-smoke.js
+      - .github/workflows/online-multiplayer-e2e.yml
+  workflow_dispatch:
+
+jobs:
+  deployed-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install browser test runner
+        working-directory: workers/online
+        run: npm install --no-save playwright
+      - name: Install Chromium
+        working-directory: workers/online
+        run: npx playwright install --with-deps chromium
+      - name: Test the deployed Pages preview and live multiplayer service
+        working-directory: workers/online
+        env:
+          PAGES_URL: https://feature-online-multiplayer.engine-arena.pages.dev
+        run: node tests/browser-smoke.js

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "engine-arena-online-preview",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-21",
+  "compatibility_flags": [],
+  "workers_dev": true,
+  "preview_urls": false,
+  "previews": {},
+  "observability": { "enabled": true, "redact_query_string": true },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ARENA_ROOMS", "class_name": "ArenaRoom" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["ArenaRoom"] }
+  ]
+}
