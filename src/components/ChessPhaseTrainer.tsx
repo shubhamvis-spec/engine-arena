@@ -37,40 +37,152 @@ const lessons: Lesson[] = [
   {id:'slav-setup',track:'Solid setups',level:'Intermediate',title:'Slav triangle setup',intro:'The ...c6 and ...d5 pawn structure supports the centre while keeping the c8-bishop’s diagonal open. It is a sturdy structure with flexible development.',ideas:['The c8-bishop can develop before ...e6.','The triangle supports d5.','Black must still challenge White’s central space.'],plan:['Develop ...Nf6 and ...Bf5 or ...Bg4 when safe.','Use ...e6 to reinforce the centre when appropriate.','Prepare ...c5 or ...e5 breaks.'],mistakes:['Holding a pawn at the cost of development.','Closing the bishop in automatically.','Allowing White a free e4 break.'],drill:'Build the Slav triangle and compare ...Bf5 with ...e6.'}
 ];
 
-const glyph = (piece: {type:string;color:string} | null) => piece ? ({wk:'♔',wq:'♕',wr:'♖',wb:'♗',wn:'♘',wp:'♙',bk:'♚',bq:'♛',br:'♜',bb:'♝',bn:'♞',bp:'♟'} as Record<string,string>)[piece.color+piece.type] : '';
-export default function ChessPhaseTrainer() {
+const glyph = (piece: {type:string;color:string} | null) => piece ? ({wk:'♔',wq:'♕',wr:'♖',wb:'♗',wn:'♘',wp:'♙',bk:'♚',bq:'♛',br:'♜',bb:'♝',bn:'♞',bp:'♟︎'} as Record<string,string>)[piece.color+piece.type] : '';
+type Ply = [string,string];
+type Branch = { name:string; line:Ply[] };
+const CORE_LINE: Ply[] = [
+  ['e2e4','Claim the centre and open lines for development.'],
+  ['e7e5','Black contests the centre symmetrically.'],
+  ['g1f3','Develop with tempo by attacking e5.'],
+  ['b8c6','Defend e5 and develop a piece.'],
+  ['f1c4','Develop actively and target f7.'],
+  ['g8f6','Black develops and attacks e4.'],
+  ['d2d3','Support the centre and open the dark-squared bishop.'],
+  ['f8c5','Black develops to an active diagonal.']
+];
+const FORK_FEN = '4k3/3q4/8/8/4N3/8/8/4K3 w - - 0 1';
+const PIN_FEN = '3qk2r/ppp2ppp/2n1pn2/8/5B2/8/PPPP1PPP/RN1QKBNR w KQk - 0 1';
+const SKEWER_FEN = '4q3/8/4k3/8/8/8/8/4R2K w - - 0 1';
+const DISCOVERED_FEN = 'q6k/8/8/8/N7/8/8/R6K w - - 0 1';
+const customLines: Record<string,Branch[]> = {
+  forks: [
+    {name:'Main line · king steps away',line:[['e4f6','Nf6+ checks the king and attacks the queen on d7 at the same time.'],['e8f8','The king moves out of check; the queen remains attacked.'],['f6d7','Nxd7 wins the queen. The knight fork has gained decisive material.']]},
+    {name:'Variation · king steps to e7',line:[['e4f6','Nf6+ checks the king and attacks the queen.'],['e8e7','The king chooses a different legal escape square.'],['f6d7','Nxd7 wins the queen because the knight is protected by neither king nor queen.']]}
+  ],
+  pins: [
+    {name:'Main line · maintain the pin',line:[['f4g5','Bg5 pins the f6-knight to the queen on d8 along the diagonal.'],['h7h6','Black asks the bishop to decide.'],['g5h4','Bh4 keeps the pressure and preserves the pin.']]},
+    {name:'Variation · break the pin',line:[['f4g5','Bg5 creates a relative pin against the queen.'],['f8e7','Be7 interposes and breaks the pin.'],['g5h4','White retreats while keeping the bishop active.']]}
+  ],
+  discovered: [
+    {name:'Main line · reveal the rook',line:[['a4b6','Nb6 moves the blocker and reveals the rook’s attack on the queen along the a-file.'],['a8b8','The queen leaves the rook’s line. White has gained a tempo and improved the knight.']]},
+    {name:'Variation · queen retreats to c8',line:[['a4b6','Nb6 uncovers the rook’s attack on the queen.'],['a8c8','Qc8 escapes the a-file. The discovered attack has forced the queen to move.']]}
+  ],
+  skewer: [
+    {name:'Main line · win the queen',line:[['e1e4','Re4+ checks the king and attacks the queen behind it on e8.'],['e6f5','The king must leave the check, exposing the queen.'],['e4e8','Rxe8 wins the queen. This is a rook skewer.']]},
+    {name:'Variation · king moves to d6',line:[['e1e4','Re4+ checks the king and attacks the queen behind it.'],['e6d6','The king moves away from the rook’s line.'],['e4e8','Rxe8 captures the exposed queen.']]}
+  ]
+};
+const lineFor = (lesson:Lesson, branchIndex=0): Branch => {
+  const branches=customLines[lesson.id];
+  if(branches) return branches[Math.min(branchIndex,branches.length-1)];
+  return {name:'Model demonstration',line:CORE_LINE};
+};
+function resolveLine(fen:string,line:Ply[]):Ply[] {
+  const game=new Chess(fen);
+  const valid:Ply[]=[];
+  for(const [uci,explanation] of line){
+    const move=game.moves({verbose:true}).find(m=>m.from+m.to+(m.promotion||'')===uci);
+    if(!move) break;
+    game.move({from:move.from,to:move.to,promotion:move.promotion});
+    valid.push([uci,explanation]);
+  }
+  return valid;
+}
+function ChessPhaseTrainer() {
   const [track,setTrack] = useState<Track>('Endgames');
   const [level,setLevel] = useState('All');
   const [activeId,setActiveId] = useState('basic-mates');
   const [fen,setFen] = useState(START);
+  const [history,setHistory] = useState<string[]>([START]);
+  const [ply,setPly] = useState(0);
+  const [guided,setGuided] = useState(true);
+  const [branchIndex,setBranchIndex] = useState(0);
   const [selected,setSelected] = useState<Square|null>(null);
-  const [feedback,setFeedback] = useState('Choose a lesson, then explore the legal moves on the board.');
+  const [promotion,setPromotion] = useState<{from:Square;to:Square}|null>(null);
+  const [feedback,setFeedback] = useState('Choose a lesson, then follow the highlighted model moves or explore any legal move.');
   const active = lessons.find(item=>item.id===activeId) || lessons[0];
+  const startFen=active.id==='forks'?FORK_FEN:active.id==='pins'?PIN_FEN:active.id==='skewer'?SKEWER_FEN:active.id==='discovered'?DISCOVERED_FEN:(active.fen||START);
+  const branchList=customLines[active.id]||[{name:'Model demonstration',line:CORE_LINE}];
+  const branch=branchList[Math.min(branchIndex,branchList.length-1)];
+  const modelLine=useMemo(()=>resolveLine(startFen,branch.line),[startFen,branch]);
+  const boardGame = useMemo(()=>{try{return new Chess(fen)}catch{return new Chess(startFen)}},[fen,startFen]);
+  const legalMoves=boardGame.moves({verbose:true});
+  const nextMove=guided?modelLine[ply]:undefined;
+  const nextHint=nextMove?legalMoves.find(m=>m.from+m.to+(m.promotion||'')===nextMove[0]):undefined;
+  const legalTargets=selected?legalMoves.filter(m=>m.from===selected).map(m=>m.to):[];
+  const ended=boardGame.isGameOver();
   const filtered = lessons.filter(item=>item.track===track && (level==='All'||item.level===level));
-  const boardGame = useMemo(()=>{try{return new Chess(fen)}catch{return new Chess()}},[fen]);
-  const legalTargets = selected ? boardGame.moves({square:selected,verbose:true}).map(move=>move.to) : [];
-  function chooseLesson(item:Lesson){setActiveId(item.id);setFen(item.fen||START);setSelected(null);setFeedback(item.drill);}
-  function clickSquare(square:Square){
-    const game = new Chess(fen);
-    const piece = game.get(square);
-    if(selected && legalTargets.includes(square)){
-      try { const move=game.move({from:selected,to:square,promotion:'q'}); setFen(game.fen());setSelected(null);setFeedback(move.san+' played. '+active.drill);return; } catch {}
-    }
-    if(piece && piece.color===game.turn()){setSelected(square);setFeedback('Selected '+square+'. Choose a highlighted legal destination.');}
-    else {setSelected(null);setFeedback('That is not a legal move. Select a piece belonging to the side to move.');}
+  function resetBoard(id=activeId,branchNo=0){
+    const item=lessons.find(x=>x.id===id)||lessons[0];
+    const start=item.id==='forks'?FORK_FEN:item.id==='pins'?PIN_FEN:item.id==='skewer'?SKEWER_FEN:item.id==='discovered'?DISCOVERED_FEN:(item.fen||START);
+    setActiveId(id);setBranchIndex(branchNo);setFen(start);setHistory([start]);setPly(0);setGuided(true);setSelected(null);setPromotion(null);setFeedback(item.drill);
   }
-  function resetBoard(){setFen(active.fen||START);setSelected(null);setFeedback(active.drill);}
+  function play(from:Square,to:Square,promote='q'){
+    if(ended)return;
+    const game=new Chess(fen);
+    let move;
+    try{move=game.move({from,to,promotion:promote});}catch{move=null;}
+    if(!move){setFeedback('That move is not legal. Choose a highlighted destination.');return;}
+    const uci=move.from+move.to+(move.promotion||'');
+    const follows=guided&&modelLine[ply]?.[0]===uci;
+    setFen(game.fen());setHistory(old=>[...old.slice(0,ply+1),game.fen()]);setPly(value=>value+1);setSelected(null);setPromotion(null);
+    if(follows)setFeedback(modelLine[ply][1]);
+    else {setGuided(false);setFeedback('Free practice: that legal move leaves the model line. You can continue playing or restart the lesson.');}
+  }
+  function clickSquare(square:Square){
+    if(promotion||ended)return;
+    const piece=boardGame.get(square);
+    if(selected){
+      const candidates=legalMoves.filter(m=>m.from===selected&&m.to===square);
+      if(candidates.length){
+        if(candidates.some(m=>m.promotion)){setPromotion({from:selected,to:square});return;}
+        play(selected,square);return;
+      }
+    }
+    if(piece&&piece.color===boardGame.turn()){setSelected(square);setFeedback('Selected '+square+'. Choose a highlighted legal destination.');}
+    else {setSelected(null);setFeedback('Select a piece belonging to the side to move, then choose a highlighted square.');}
+  }
+  function next(){
+    if(!nextMove||!nextHint||ended){setFeedback(ended?'This position is finished. Restart to replay the lesson.':'The model line is complete. Continue in free practice.');return;}
+    play(nextHint.from,nextHint.to,nextHint.promotion||'q');
+  }
+  function back(){
+    if(ply<=0)return;
+    const previous=history[ply-1];
+    setFen(previous);setHistory(old=>old.slice(0,-1));setPly(value=>value-1);setGuided(true);setSelected(null);setPromotion(null);
+    setFeedback(ply-1===0?active.drill:modelLine[ply-2]?.[1]||'Previous position restored.');
+  }
+  const moveRows=useMemo(()=>{
+    const game=new Chess(startFen);
+    return modelLine.map(([uci,explanation],index)=>{
+      const move=game.moves({verbose:true}).find(m=>m.from+m.to+(m.promotion||'')===uci);
+      if(!move)return {index,label:'?',explanation};
+      const label=(game.turn()==='w'?game.moveNumber()+'.':game.moveNumber()+'…')+' '+move.san;
+      game.move({from:move.from,to:move.to,promotion:move.promotion});
+      return {index,label,explanation};
+    });
+  },[startFen,modelLine]);
   return <section className="phase-academy">
-    <div className="phase-head"><div><div className="eyebrow">COMPLETE YOUR CHESS TOOLKIT</div><h3>Endgame · Tactics · Middlegame Academy</h3><p>Learn a concept, understand the plan, study common mistakes, then explore it on a legal chessboard.</p></div><span className="phase-total">{lessons.length} guided lessons</span></div>
-    <div className="phase-tabs">{(['Endgames','Tactics','Middlegames','Solid setups'] as Track[]).map((name,i)=><button key={name} className={track===name?'active':''} onClick={()=>{setTrack(name);setLevel('All');const first=lessons.find(x=>x.track===name);if(first)chooseLesson(first);}}>{i===0?<Target size={15}/>:i===1?<Swords size={15}/>:i===2?<GraduationCap size={15}/>:<Shield size={15}/>} {name}</button>)}</div>
-    <div className="phase-filters"><span>{filtered.length} lessons</span><select value={level} onChange={e=>setLevel(e.target.value)}><option>All</option><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div>
+    <div className="phase-head"><div><div className="eyebrow">COMPLETE YOUR CHESS TOOLKIT</div><h3>Endgame · Tactics · Middlegame Academy</h3><p>Follow a model line, see the next move highlighted, study the explanation, and explore legal alternatives.</p></div><span className="phase-total">{lessons.length} guided lessons</span></div>
+    <div className="phase-tabs">{(['Endgames','Tactics','Middlegames','Solid setups'] as Track[]).map((name,i)=><button key={name} className={track===name?'active':''} onClick={()=>{setTrack(name);setLevel('All');const first=lessons.find(x=>x.track===name);if(first)resetBoard(first.id,0);}}>{i===0?<Target size={15}/>:i===1?<Swords size={15}/>:i===2?<GraduationCap size={15}/>:<Shield size={15}/>} {name}</button>)}</div>
+    <div className="phase-filters"><span>{filtered.length} lessons</span><select value={level} onChange={e=>{setLevel(e.target.value);const first=lessons.find(x=>x.track===track&&(e.target.value==='All'||x.level===e.target.value));if(first)resetBoard(first.id,0);}}><option>All</option><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div>
     <div className="phase-layout">
-      <div className="phase-library">{filtered.map(item=><button key={item.id} className={'phase-choice '+(activeId===item.id?'active':'')} onClick={()=>chooseLesson(item)}><span><b>{item.title}</b><small>{item.level}</small></span><ChevronRight size={15}/></button>)}</div>
+      <div className="phase-library">{filtered.map(item=><button key={item.id} className={'phase-choice '+(activeId===item.id?'active':'')} onClick={()=>resetBoard(item.id,0)}><span><b>{item.title}</b><small>{item.level}</small></span><ChevronRight size={15}/></button>)}</div>
       <div className="phase-main">
         <article className="phase-theory"><div className="phase-meta"><span>{active.track}</span><span>{active.level}</span></div><h4>{active.title}</h4><p>{active.intro}</p><div className="phase-columns"><div><h5>Key ideas</h5><ul>{active.ideas.map(x=><li key={x}>{x}</li>)}</ul></div><div><h5>Practical plan</h5><ul>{active.plan.map(x=><li key={x}>{x}</li>)}</ul></div></div><div className="phase-warning"><b>Common mistakes</b><ul>{active.mistakes.map(x=><li key={x}>{x}</li>)}</ul></div></article>
-        <article className="phase-board-card"><div className="phase-board-head"><div><b>Live training board</b><small>{boardGame.turn()==='w'?'White':'Black'} to move · legal moves enabled</small></div><button onClick={resetBoard}><RotateCcw size={14}/> Reset</button></div><div className="phase-board">{Array.from({length:64},(_,index)=>{const file='abcdefgh'[index%8];const rank=8-Math.floor(index/8);const square=(file+rank) as Square;const piece=boardGame.get(square);return <button key={square} className={'phase-square '+((index+Math.floor(index/8))%2===0?'light':'dark')+(selected===square?' selected':'')+(legalTargets.includes(square)?' target':'')} onClick={()=>clickSquare(square)} aria-label={square}>{glyph(piece)}{file==='a'&&<i>{rank}</i>}{rank===1&&<em>{file}</em>}</button>})}</div><div className="phase-board-actions"><button onClick={resetBoard}>Reset position</button><span>{boardGame.isCheckmate()?'Checkmate':boardGame.isDraw()?'Draw':boardGame.isCheck()?'Check':feedback}</span></div><p className="phase-drill"><b>Try this:</b> {active.drill}</p></article>
+        <article className="phase-board-card">
+          <div className="phase-board-head"><div><b>Guided training board</b><small>{boardGame.turn()==='w'?'White':'Black'} to move · {boardGame.isCheck()?'Check · ':''}{guided?'Model line':'Free practice'}</small></div><button onClick={()=>resetBoard()}><RotateCcw size={14}/> Restart</button></div>
+          <div className="phase-board">{Array.from({length:64},(_,index)=>{const file='abcdefgh'[index%8];const rank=8-Math.floor(index/8);const square=(file+rank) as Square;const piece=boardGame.get(square);const target=legalTargets.includes(square);const hintSquare=!!nextHint&&(nextHint.from===square||nextHint.to===square);return <button key={square} className={'phase-square '+((index+Math.floor(index/8))%2===0?'light':'dark')+(selected===square?' selected':'')+(target?' target':'')+(hintSquare?' hint':'')} onClick={()=>clickSquare(square)} aria-label={square+(piece?' '+piece.color+' '+piece.type:'')}>{glyph(piece)}{file==='a'&&<i>{rank}</i>}{rank===1&&<em>{file}</em>}</button>})}</div>
+          {promotion&&<div className="phase-promotion"><b>Promote to</b>{(['q','r','b','n'] as const).map(p=><button key={p} onClick={()=>play(promotion.from,promotion.to,p)}>{({q:'Queen',r:'Rook',b:'Bishop',n:'Knight'})[p]}</button>)}<button onClick={()=>setPromotion(null)}>Cancel</button></div>}
+          <div className="phase-board-actions"><button disabled={ply===0} onClick={back}>← Back</button><button disabled={!nextHint||!nextMove||ended} onClick={next}><ChevronRight size={14}/> Next move</button><button onClick={()=>resetBoard()}>Restart</button><span>{ended?(boardGame.isCheckmate()?'Checkmate':boardGame.isStalemate()?'Stalemate':'Draw'):feedback}</span></div>
+          <div className="phase-variation-row"><label htmlFor="phase-variation">Variation</label><select id="phase-variation" value={branchIndex} onChange={e=>resetBoard(activeId,Number(e.target.value))}>{branchList.map((item,index)=><option key={item.name} value={index}>{item.name}</option>)}</select><span>{Math.min(ply,modelLine.length)} / {modelLine.length} plies</span></div>
+          <div className="phase-move-list"><div className="phase-move-heading"><b>Model moves & explanations</b><small>{branch.name}</small></div>{moveRows.map(row=><button key={row.index} className={'phase-move-row '+(row.index<ply?'played':'')+(row.index===ply?' current':'')} onClick={()=>{const game=new Chess(startFen);for(let i=0;i<=row.index;i++){const uci=modelLine[i]?.[0];const move=game.moves({verbose:true}).find(m=>m.from+m.to+(m.promotion||'')===uci);if(move)game.move({from:move.from,to:move.to,promotion:move.promotion});}setFen(game.fen());setHistory([startFen,...modelLine.slice(0,row.index+1).map((_,i)=>{const g=new Chess(startFen);for(let j=0;j<=i;j++){const m=g.moves({verbose:true}).find(x=>x.from+x.to+(x.promotion||'')===modelLine[j][0]);if(m)g.move({from:m.from,to:m.to,promotion:m.promotion});}return g.fen();})]);setPly(row.index+1);setGuided(true);setSelected(null);setFeedback(row.explanation);}}><b>{row.label}</b><span>{row.explanation}</span></button>)}</div>
+          <div className="phase-feedback" role="status">{nextMove&&nextHint?'Next: '+moveRows[ply]?.label+' — '+nextMove[1]:ended?'Game finished.':guided?'Model line complete. Continue in free practice.':'Free practice — select a piece, then a highlighted destination.'}</div>
+          <p className="phase-drill"><b>Try this:</b> {active.drill}</p>
+        </article>
       </div>
     </div>
-    <p className="phase-footnote">These are structured learning lessons and practice positions, not a claim that one lesson alone guarantees mastery. Work through the ideas, calculate the opponent’s replies, and revisit difficult positions.</p>
+    <p className="phase-footnote">The tactical demonstration positions are teaching examples. Other lessons use a model development line alongside the concept notes; use the board to practise legal alternatives.</p>
   </section>;
 }
+export default ChessPhaseTrainer;
