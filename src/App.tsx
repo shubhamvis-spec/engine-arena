@@ -76,6 +76,8 @@ function App() {
   const [moveStrengths, setMoveStrengths] = useState<MoveStrength[]>([]);
   const [strengthBusy, setStrengthBusy] = useState(false);
   const [strengthProgress, setStrengthProgress] = useState({ done: 0, total: 0 });
+  const showMoveStrengthRef = useRef(false);
+  showMoveStrengthRef.current = showMoveStrength;
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [installed, setInstalled] = useState(false);
   const workerRef = useRef<Worker | null>(null);
@@ -129,7 +131,7 @@ function App() {
   }
 
   function enqueueMoveStrength(job: StrengthJob) {
-    if (!showMoveStrength) return;
+    if (!showMoveStrengthRef.current) return;
     if (strengthQueueRef.current.some(item => item.index === job.index) || moveStrengths.some(item => item.index === job.index)) return;
     strengthQueueRef.current.push(job);
     setStrengthProgress(previous => ({ done: previous.done, total: previous.total + 1 }));
@@ -511,6 +513,12 @@ function App() {
     pendingCommentaryRef.current = null;
     commentaryQueueRef.current = [];
     commentaryWorkerRef.current?.postMessage('stop');
+    strengthWorkerRef.current?.postMessage('stop');
+    strengthQueueRef.current = [];
+    strengthCurrentRef.current = null;
+    setMoveStrengths([]);
+    setStrengthProgress({ done: 0, total: 0 });
+    setStrengthBusy(false);
     lastEngineFenRef.current = '';
     setFen(START_FEN);
     movesRef.current = [];
