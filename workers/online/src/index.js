@@ -243,6 +243,7 @@ export class ArenaRoom extends DurableObject {
         return true;
       });
       if (!created) return json({ error: "Match already initialized." }, 409);
+      await this.ctx.storage.setAlarm(body.state.createdAt + RECONNECT_GRACE_MS);
       return json({ ok: true }, 201);
     } catch {
       return json({ error: "Could not initialize match." }, 400);
