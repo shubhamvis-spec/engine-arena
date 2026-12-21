@@ -183,6 +183,24 @@ export class ArenaRoom extends DurableObject {
 
   async webSocketMessage(socket, message) {
     const data = attachment(socket);
+    if (!data) return;
+    if (data.role === "queue") return this.queueWebSocketMessage(socket, message);
+    if (data.role === "match") return this.matchWebSocketMessage(socket, message);
+  }
+
+  async webSocketClose(socket, code, reason, wasClean) {
+    const data = attachment(socket);
+    if (!data) return;
+    if (data.role === "queue") return this.queueWebSocketClose(socket);
+    if (data.role === "match") return this.matchWebSocketClose(socket);
+  }
+
+  async webSocketError(socket) {
+    return this.webSocketClose(socket, 1006, "WebSocket error", false);
+  }
+
+  async queueWebSocketMessage(socket, message) {
+    const data = attachment(socket);
     if (!data || data.role !== "queue") return;
     let payload;
     try {
@@ -202,13 +220,9 @@ export class ArenaRoom extends DurableObject {
     }
   }
 
-  async webSocketClose(socket) {
+  async queueWebSocketClose(socket) {
     const data = attachment(socket);
     if (data && data.role === "queue") await this.removeWaiting(data.playerId);
-  }
-
-  async webSocketError(socket) {
-    await this.webSocketClose(socket);
   }
 
   async removeWaiting(playerId) {
@@ -224,9 +238,13 @@ export class ArenaRoom extends DurableObject {
       if (!body.state || !body.state.matchId || !body.state.players?.w?.tokenHash || !body.state.players?.b?.tokenHash) {
         return json({ error: "Invalid match setup." }, 400);
       }
-      const existing = await this.ctx.storage.get("match");
-      if (existing) return json({ error: "Match already initialized." }, 409);
-      await this.ctx.storage.put("match", body.state);
+      const created = await this.ctx.storage.transaction(async transaction => {
+        const existing = await transaction.get("match");
+        if (existing) return false;
+        await transaction.put("match", body.state);
+        return true;
+      });
+      if (!created) return json({ error: "Match already initialized." }, 409);
       return json({ ok: true }, 201);
     } catch {
       return json({ error: "Could not initialize match." }, 400);
@@ -261,10 +279,14 @@ export class ArenaRoom extends DurableObject {
       }
     }
 
-    const current = await this.ctx.storage.get("match");
-    current.players[side].connected = true;
-    current.players[side].disconnectedAt = null;
-    await this.ctx.storage.put("match", current);
+    const current = await this.ctx.storage.transaction(async transaction => {
+      const saved = await transaction.get("match");
+      if (!saved) throw new Error("Match no longer exists.");
+      saved.players[side].connected = true;
+      saved.players[side].disconnectedAt = null;
+      await transaction.put("match", saved);
+      return saved;
+    });
     if (current.players.w.connected && current.players.b.connected) {
       await this.ctx.storage.deleteAlarm();
     } else {
@@ -277,7 +299,7 @@ export class ArenaRoom extends DurableObject {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  async webSocketMessage(socket, message) {
+  async matchWebSocketMessage(socket, message) {
     const data = attachment(socket);
     if (!data || data.role !== "match") return;
     let payload;
@@ -294,20 +316,21 @@ export class ArenaRoom extends DurableObject {
       return;
     }
 
-    const state = await this.ctx.storage.get("match");
-    if (!state) {
-      safeSend(socket, { type: "error", code: "match_missing", message: "This match is no longer available." });
-      return;
-    }
-
     let next;
     try {
-      if (payload.type === "move") next = applyMove(state, data.playerId, { ...payload.move, expectedPly: payload.expectedPly });
-      else if (payload.type === "resign") next = resignGame(state, data.playerId);
-      else if (payload.type === "offer_draw") next = offerDraw(state, data.playerId);
-      else if (payload.type === "accept_draw") next = acceptDraw(state, data.playerId);
-      else if (payload.type === "decline_draw") next = declineDraw(state, data.playerId);
-      else throw new Error("Unsupported game action.");
+      next = await this.ctx.storage.transaction(async transaction => {
+        const state = await transaction.get("match");
+        if (!state) throw new Error("This match is no longer available.");
+        let updated;
+        if (payload.type === "move") updated = applyMove(state, data.playerId, { ...payload.move, expectedPly: payload.expectedPly });
+        else if (payload.type === "resign") updated = resignGame(state, data.playerId);
+        else if (payload.type === "offer_draw") updated = offerDraw(state, data.playerId);
+        else if (payload.type === "accept_draw") updated = acceptDraw(state, data.playerId);
+        else if (payload.type === "decline_draw") updated = declineDraw(state, data.playerId);
+        else throw new Error("Unsupported game action.");
+        await transaction.put("match", updated);
+        return updated;
+      });
     } catch (error) {
       safeSend(socket, {
         type: "error",
@@ -317,11 +340,10 @@ export class ArenaRoom extends DurableObject {
       return;
     }
 
-    await this.ctx.storage.put("match", next);
     this.broadcast({ type: "state", state: publicState(next), event: payload.type });
   }
 
-  async webSocketClose(socket) {
+  async matchWebSocketClose(socket) {
     const data = attachment(socket);
     if (!data || data.role !== "match") return;
     const replacement = this.ctx.getWebSockets().some(other => {
@@ -331,44 +353,50 @@ export class ArenaRoom extends DurableObject {
     });
     if (replacement) return;
 
-    const state = await this.ctx.storage.get("match");
-    if (!state || state.status !== "active") return;
-    const player = state.players[data.side];
-    if (!player || player.disconnectedAt) return;
-    player.connected = false;
-    player.disconnectedAt = Date.now();
-    state.updatedAt = Date.now();
-    await this.ctx.storage.put("match", state);
+    const state = await this.ctx.storage.transaction(async transaction => {
+      const saved = await transaction.get("match");
+      if (!saved || saved.status !== "active") return null;
+      const player = saved.players[data.side];
+      if (!player || player.disconnectedAt) return null;
+      player.connected = false;
+      player.disconnectedAt = Date.now();
+      saved.updatedAt = Date.now();
+      await transaction.put("match", saved);
+      return saved;
+    });
+    if (!state) return;
     await this.ctx.storage.setAlarm(Date.now() + RECONNECT_GRACE_MS);
     this.broadcast({ type: "state", state: publicState(state), event: "disconnect" });
   }
 
-  async webSocketError(socket) {
-    await this.webSocketClose(socket);
-  }
-
   async alarm() {
-    const state = await this.ctx.storage.get("match");
-    if (!state || state.status !== "active") return;
-    const now = Date.now();
-    const expired = ["w", "b"].filter(side => {
-      const time = state.players[side].disconnectedAt;
-      return time && now - time >= RECONNECT_GRACE_MS;
+    const outcome = await this.ctx.storage.transaction(async transaction => {
+      const state = await transaction.get("match");
+      if (!state || state.status !== "active") return { state: null, alarmAt: null };
+      const now = Date.now();
+      const expired = ["w", "b"].filter(side => {
+        const time = state.players[side].disconnectedAt;
+        return time && now - time >= RECONNECT_GRACE_MS;
+      });
+      if (expired.length) {
+        state.status = "finished";
+        state.drawOfferBy = null;
+        state.result = expired.length === 2
+          ? { type: "abandoned", winner: null }
+          : { type: "disconnect_forfeit", winner: expired[0] === "w" ? "b" : "w" };
+        state.updatedAt = now;
+        await transaction.put("match", state);
+        return { state, alarmAt: null };
+      }
+      const pending = ["w", "b"].map(side => state.players[side].disconnectedAt)
+        .filter(Boolean).map(time => time + RECONNECT_GRACE_MS);
+      return { state: null, alarmAt: pending.length ? Math.min(...pending) : null };
     });
-    if (expired.length) {
-      state.status = "finished";
-      state.drawOfferBy = null;
-      state.result = expired.length === 2
-        ? { type: "abandoned", winner: null }
-        : { type: "disconnect_forfeit", winner: expired[0] === "w" ? "b" : "w" };
-      state.updatedAt = now;
-      await this.ctx.storage.put("match", state);
-      this.broadcast({ type: "state", state: publicState(state), event: "disconnect_timeout" });
-      return;
+    if (outcome.state) {
+      this.broadcast({ type: "state", state: publicState(outcome.state), event: "disconnect_timeout" });
+    } else if (outcome.alarmAt) {
+      await this.ctx.storage.setAlarm(outcome.alarmAt);
     }
-    const pending = ["w", "b"].map(side => state.players[side].disconnectedAt)
-      .filter(Boolean).map(time => time + RECONNECT_GRACE_MS);
-    if (pending.length) await this.ctx.storage.setAlarm(Math.min(...pending));
   }
 
   broadcast(message) {
