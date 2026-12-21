@@ -388,3 +388,18 @@ footer i { color:#b5d884; font-style:normal; }
   .coach-tools-card { position:static; }
   footer { flex-direction:column; }
 }
+
+
+.learn-mistakes-card{margin-top:24px;padding:24px;border:1px solid var(--line,#293449);border-radius:18px;background:var(--panel,#111827)}
+.learn-mistakes-card h3{margin:8px 0;font-size:1.35rem}
+.learn-mistakes-card>p{color:var(--muted,#9aa7bb);line-height:1.6;max-width:760px}
+.saved-games-list{display:grid;gap:10px;margin-top:18px}
+.saved-game-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px;border:1px solid var(--line,#293449);border-radius:12px;background:rgba(255,255,255,.025)}
+.saved-game-row>div{display:grid;gap:5px;min-width:0}
+.saved-game-row small{color:var(--muted,#9aa7bb)}
+.review-results{margin-top:20px;display:grid;gap:10px}
+.review-results h4{margin:0}
+.review-move{padding:12px 14px;border-left:3px solid var(--accent,#8fbd5b);border-radius:8px;background:rgba(255,255,255,.035)}
+.review-move span{display:block;margin-top:4px;font-weight:600}
+.review-move p{margin:6px 0 0;color:var(--muted,#9aa7bb);line-height:1.5}
+@media(max-width:560px){.learn-mistakes-card{padding:16px}.saved-game-row{align-items:flex-start;flex-direction:column}.saved-game-row button{width:100%}}
