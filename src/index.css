@@ -403,3 +403,22 @@ footer i { color:#b5d884; font-style:normal; }
 .review-move span{display:block;margin-top:4px;font-weight:600}
 .review-move p{margin:6px 0 0;color:var(--muted,#9aa7bb);line-height:1.5}
 @media(max-width:560px){.learn-mistakes-card{padding:16px}.saved-game-row{align-items:flex-start;flex-direction:column}.saved-game-row button{width:100%}}
+
+
+/* Live move-strength labels, pinned above the piece that reached the square. */
+.board .square .move-strength-badge{position:absolute;z-index:5;top:3px;left:3px;min-width:18px;height:18px;padding:1px 3px;display:grid;place-items:center;border-radius:5px;background:#18211eef;color:#fff;font:700 11px/1.1 system-ui,sans-serif;box-shadow:0 1px 4px #0008;pointer-events:none}
+.board .square .move-strength-badge.grade-brilliant{background:#16865d;color:#fff}
+.board .square .move-strength-badge.grade-best{background:#3479d4;color:#fff}
+.board .square .move-strength-badge.grade-great{background:#258d9a;color:#fff}
+.board .square .move-strength-badge.grade-excellent{background:#398d47;color:#fff}
+.board .square .move-strength-badge.grade-good{background:#527b42;color:#fff}
+.board .square .move-strength-badge.grade-inaccuracy{background:#c28a25;color:#171717}
+.board .square .move-strength-badge.grade-mistake{background:#d56a2a;color:#171717}
+.board .square .move-strength-badge.grade-blunder{background:#bd3434;color:#fff}
+.strength-toggle{border:1px solid #577e52;background:#233526;color:#e4f4df;padding:9px 12px;border-radius:9px;font-weight:700;font-size:11px}
+.strength-toggle.active{background:#315b3a;border-color:#8bc47d}
+.move-strength-panel{margin:10px 0;padding:12px;border:1px solid #405442;border-radius:10px;background:#151f18}
+.strength-heading{display:flex;justify-content:space-between;gap:8px;color:#e1ebdb;font-size:11px;margin-bottom:9px}
+.strength-heading span{color:#a9c49f}
+.strength-legend{display:flex;flex-wrap:wrap;gap:7px}
+.strength-legend span{padding:4px 7px;border-radius:6px;background:#263329;color:#dce8d6;font-size:10px}
