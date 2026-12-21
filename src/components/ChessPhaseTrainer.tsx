@@ -72,7 +72,7 @@ const customLines: Record<string,Branch[]> = {
     {name:'Variation · queen retreats to c8',line:[['a4b6','Nb6 uncovers the rook’s attack on the queen.'],['a8c8','Qc8 escapes the a-file. The discovered attack has forced the queen to move.']]}
   ],
   deflection:[{name:'Main line · lure the queen away',line:[['g4d7','Bxd7+ removes the rook defender and gives check. The queen is tempted to capture the bishop.'],['d8d7','Qxd7 captures the checking bishop, but leaves the queen on the d-file.'],['d1d7','Qxd7+ wins the queen after the deflection.']]}],
-  removal:[{name:'Main line · remove the defender',line:[['g4d7','Bxd7+ captures the rook that was blocking and defending the d-file.'],['d8d7','The queen captures the bishop, but steps onto the queen’s file.'],['d1d7','Qxd7+ removes the queen too.']}],
+  removal:[{name:'Main line · remove the defender',line:[['g4d7','Bxd7+ captures the rook that was blocking and defending the d-file.'],['d8d7','The queen captures the bishop, but steps onto the queen’s file.'],['d1d7','Qxd7+ removes the queen too.']]}],
   mating:[{name:'Main line · back-rank mate',line:[['e1e8','Re8# delivers back-rank checkmate: the rook controls the eighth rank and the king has no safe escape.']]}],
   calculation:[{name:'Main line · calculate the fork',line:[['e4f6','Nf6+ is a forcing candidate: check the king and attack the queen.'],['e8f8','The king steps away from check.'],['f6d7','Nxd7 wins the queen. Calculate the opponent’s best reply before playing the fork.']]},{name:'Variation · king steps to f7',line:[['e4f6','Nf6+ checks and attacks the queen.'],['e8f7','The king moves to f7.'],['f6d7','Nxd7 wins the queen because d7 is not protected by the king.']]}],
   skewer: [
