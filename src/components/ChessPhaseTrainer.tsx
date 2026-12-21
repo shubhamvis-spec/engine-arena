@@ -54,6 +54,8 @@ const FORK_FEN = '4k3/3q4/8/8/4N3/8/8/4K3 w - - 0 1';
 const PIN_FEN = '3qk2r/ppp2ppp/2n1pn2/8/5B2/8/PPPP1PPP/RN1QKBNR w KQk - 0 1';
 const SKEWER_FEN = '4q3/8/4k3/8/8/8/8/4R2K w - - 0 1';
 const DISCOVERED_FEN = 'q6k/8/8/8/N7/8/8/R6K w - - 0 1';
+const DEFLECTION_FEN = '3qk3/3r4/8/8/6B1/8/8/K2Q4 w - - 0 1';
+const MATE_FEN = '3q2k1/5ppp/8/8/8/8/8/K3R3 w - - 0 1';
 const customLines: Record<string,Branch[]> = {
   kp:[{name:'King activity and pawn advance',line:[['d3c3','The king steps toward the centre and leads the pawn.'],['d5c5','The defending king approaches the pawn.'],['c3b3','Keep the king active and avoid rushing the pawn.'],['c5b5','The defending king mirrors the route.'],['d2d4','Advance only after improving the king’s position.']] }],
   opposition:[{name:'Distant opposition demonstration',line:[['d3c3','White changes the file while keeping the kings separated.'],['d5c5','Black mirrors the king move.'],['c3b3','White tries another route toward the key squares.'],['c5b5','Black maintains the opposition idea.']]}],
@@ -69,6 +71,10 @@ const customLines: Record<string,Branch[]> = {
     {name:'Main line · reveal the rook',line:[['a4b6','Nb6 moves the blocker and reveals the rook’s attack on the queen along the a-file.'],['a8b8','The queen leaves the rook’s line. White has gained a tempo and improved the knight.']]},
     {name:'Variation · queen retreats to c8',line:[['a4b6','Nb6 uncovers the rook’s attack on the queen.'],['a8c8','Qc8 escapes the a-file. The discovered attack has forced the queen to move.']]}
   ],
+  deflection:[{name:'Main line · lure the queen away',line:[['g4d7','Bxd7+ removes the rook defender and gives check. The queen is tempted to capture the bishop.'],['d8d7','Qxd7 captures the checking bishop, but leaves the queen on the d-file.'],['d1d7','Qxd7+ wins the queen after the deflection.']]}],
+  removal:[{name:'Main line · remove the defender',line:[['g4d7','Bxd7+ captures the rook that was blocking and defending the d-file.'],['d8d7','The queen captures the bishop, but steps onto the queen’s file.'],['d1d7','Qxd7+ removes the queen too.']}],
+  mating:[{name:'Main line · back-rank mate',line:[['e1e8','Re8# delivers back-rank checkmate: the rook controls the eighth rank and the king has no safe escape.']]}],
+  calculation:[{name:'Main line · calculate the fork',line:[['e4f6','Nf6+ is a forcing candidate: check the king and attack the queen.'],['e8f8','The king steps away from check.'],['f6d7','Nxd7 wins the queen. Calculate the opponent’s best reply before playing the fork.']]},{name:'Variation · king steps to f7',line:[['e4f6','Nf6+ checks and attacks the queen.'],['e8f7','The king moves to f7.'],['f6d7','Nxd7 wins the queen because d7 is not protected by the king.']]}],
   skewer: [
     {name:'Main line · win the queen',line:[['e1e4','Re4+ checks the king and attacks the queen behind it on e8.'],['e6f5','The king must leave the check, exposing the queen.'],['e4e8','Rxe8 wins the queen. This is a rook skewer.']]},
     {name:'Variation · king moves to d6',line:[['e1e4','Re4+ checks the king and attacks the queen behind it.'],['e6d6','The king moves away from the rook’s line.'],['e4e8','Rxe8 captures the exposed queen.']]}
@@ -98,7 +104,7 @@ function ChessPhaseTrainer() {
   const [promotion,setPromotion] = useState<{from:Square;to:Square}|null>(null);
   const [feedback,setFeedback] = useState('Choose a lesson, then follow the highlighted model moves or explore any legal move.');
   const active = lessons.find(item=>item.id===activeId) || lessons[0];
-  const startFen=active.id==='forks'?FORK_FEN:active.id==='pins'?PIN_FEN:active.id==='skewer'?SKEWER_FEN:active.id==='discovered'?DISCOVERED_FEN:(active.fen||START);
+  const startFen=active.id==='forks'||active.id==='calculation'?FORK_FEN:active.id==='pins'?PIN_FEN:active.id==='skewer'?SKEWER_FEN:active.id==='discovered'?DISCOVERED_FEN:active.id==='deflection'||active.id==='removal'?DEFLECTION_FEN:active.id==='mating'?MATE_FEN:(active.fen||START);
   const branchList=customLines[active.id]||[{name:'Model demonstration',line:CORE_LINE}];
   const branch=branchList[Math.min(branchIndex,branchList.length-1)];
   const modelLine=useMemo(()=>resolveLine(startFen,branch.line),[startFen,branch]);
@@ -111,7 +117,7 @@ function ChessPhaseTrainer() {
   const filtered = lessons.filter(item=>item.track===track && (level==='All'||item.level===level));
   function resetBoard(id=activeId,branchNo=0){
     const item=lessons.find(x=>x.id===id)||lessons[0];
-    const start=item.id==='forks'?FORK_FEN:item.id==='pins'?PIN_FEN:item.id==='skewer'?SKEWER_FEN:item.id==='discovered'?DISCOVERED_FEN:(item.fen||START);
+    const start=item.id==='forks'||item.id==='calculation'?FORK_FEN:item.id==='pins'?PIN_FEN:item.id==='skewer'?SKEWER_FEN:item.id==='discovered'?DISCOVERED_FEN:item.id==='deflection'||item.id==='removal'?DEFLECTION_FEN:item.id==='mating'?MATE_FEN:(item.fen||START);
     setActiveId(id);setBranchIndex(branchNo);setFen(start);setHistory([start]);setPly(0);setGuided(true);setSelected(null);setPromotion(null);setFeedback(item.drill);
   }
   function play(from:Square,to:Square,promote='q'){
