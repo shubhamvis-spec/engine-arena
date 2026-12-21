@@ -426,3 +426,18 @@ footer i { color:#b5d884; font-style:normal; }
 .board .square .move-strength-badge.grade-book-move{background:#8063c7;color:#fff}
 .move-list-grade{display:inline-block;margin-left:2px;padding:1px 4px;border-radius:5px;background:#344438;color:#fff;font-size:10px}
 .move-list-grade.grade-book-move{background:#8063c7}
+
+
+/* Saved-game review board and position controls */
+.review-board-section{margin-top:22px;padding:16px;border:1px solid var(--border,#354538);border-radius:16px;background:rgba(255,255,255,.025)}
+.review-board-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
+.review-board-heading h4{margin:0 0 5px}
+.review-board-heading p{margin:0;color:var(--muted,#9aa7bb);font-size:13px;line-height:1.45}
+.review-board-heading>span{flex:none;color:var(--muted,#9aa7bb);font-size:11px;padding:6px 9px;border-radius:20px;background:rgba(255,255,255,.06)}
+.review-board-wrap{width:min(100%,520px);margin:0 auto;display:grid;gap:12px}
+.review-board{width:100%;aspect-ratio:1;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));overflow:hidden}
+.review-board .square{display:grid;place-items:center;min-width:0;min-height:0;aspect-ratio:1;font-size:clamp(20px,6vw,44px);user-select:none}
+.review-board-controls{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.review-board-controls span{font-size:12px;color:var(--muted,#9aa7bb);text-align:center}
+.review-analysis-result{min-height:42px;margin:0;display:flex;align-items:center}
+@media(max-width:560px){.review-board-section{padding:10px}.review-board-heading{flex-direction:column}.review-board{border-width:3px}.review-board .square{font-size:clamp(22px,9vw,42px)}.review-board-controls button{padding:8px 10px;font-size:12px}}
