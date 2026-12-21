@@ -10,6 +10,7 @@ import {
 } from "./game.js";
 
 const RECONNECT_GRACE_MS = 45_000;
+const MATCH_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const encoder = new TextEncoder();
 
 function json(data, status = 200) {
@@ -150,13 +151,10 @@ export class ArenaRoom extends DurableObject {
         }));
 
         if (!init.ok) {
-          await this.ctx.storage.transaction(async transaction => {
-            const waiting = await transaction.get("waiting") || [];
-            waiting.push(opponent, player);
-            await transaction.put("waiting", waiting);
-          });
           safeSend(opponentSocket, { type: "error", message: "We couldn't create that match. Please try again." });
           safeSend(server, { type: "error", message: "We couldn't create that match. Please try again." });
+          try { opponentSocket.close(1011, "Match setup failed"); } catch {}
+          try { server.close(1011, "Match setup failed"); } catch {}
         } else {
           safeSend(opponentSocket, {
             type: "matched",
@@ -287,7 +285,9 @@ export class ArenaRoom extends DurableObject {
       await transaction.put("match", saved);
       return saved;
     });
-    if (current.players.w.connected && current.players.b.connected) {
+    if (current.status === "finished") {
+      await this.ctx.storage.setAlarm((current.finishedAt || current.updatedAt) + MATCH_RETENTION_MS);
+    } else if (current.players.w.connected && current.players.b.connected) {
       await this.ctx.storage.deleteAlarm();
     } else {
       const disconnected = ["w", "b"].map(key => current.players[key].disconnectedAt).filter(Boolean);
@@ -340,6 +340,7 @@ export class ArenaRoom extends DurableObject {
       return;
     }
 
+    if (next.status === "finished") await this.ctx.storage.setAlarm(Date.now() + MATCH_RETENTION_MS);
     this.broadcast({ type: "state", state: publicState(next), event: payload.type });
   }
 
@@ -372,30 +373,40 @@ export class ArenaRoom extends DurableObject {
   async alarm() {
     const outcome = await this.ctx.storage.transaction(async transaction => {
       const state = await transaction.get("match");
-      if (!state || state.status !== "active") return { state: null, alarmAt: null };
+      if (!state) return { state: null, alarmAt: null, cleanup: false };
       const now = Date.now();
+      if (state.status === "finished") {
+        const cleanupAt = (state.finishedAt || state.updatedAt) + MATCH_RETENTION_MS;
+        return { state: null, alarmAt: cleanupAt > now ? cleanupAt : null, cleanup: cleanupAt <= now };
+      }
+      if (state.status !== "active") return { state: null, alarmAt: null, cleanup: false };
       const expired = ["w", "b"].filter(side => {
         const time = state.players[side].disconnectedAt;
         return time && now - time >= RECONNECT_GRACE_MS;
       });
       if (expired.length) {
         state.status = "finished";
+        state.finishedAt = now;
         state.drawOfferBy = null;
         state.result = expired.length === 2
           ? { type: "abandoned", winner: null }
           : { type: "disconnect_forfeit", winner: expired[0] === "w" ? "b" : "w" };
         state.updatedAt = now;
         await transaction.put("match", state);
-        return { state, alarmAt: null };
+        return { state, alarmAt: now + MATCH_RETENTION_MS, cleanup: false };
       }
       const pending = ["w", "b"].map(side => state.players[side].disconnectedAt)
         .filter(Boolean).map(time => time + RECONNECT_GRACE_MS);
-      return { state: null, alarmAt: pending.length ? Math.min(...pending) : null };
+      return { state: null, alarmAt: pending.length ? Math.min(...pending) : null, cleanup: false };
     });
-    if (outcome.state) {
-      this.broadcast({ type: "state", state: publicState(outcome.state), event: "disconnect_timeout" });
-    } else if (outcome.alarmAt) {
-      await this.ctx.storage.setAlarm(outcome.alarmAt);
+    if (outcome.cleanup) {
+      for (const socket of this.ctx.getWebSockets()) {
+        try { socket.close(1000, "Match history expired"); } catch {}
+      }
+      await this.ctx.storage.deleteAll();
+    } else {
+      if (outcome.alarmAt) await this.ctx.storage.setAlarm(outcome.alarmAt);
+      if (outcome.state) this.broadcast({ type: "state", state: publicState(outcome.state), event: "disconnect_timeout" });
     }
   }
 
